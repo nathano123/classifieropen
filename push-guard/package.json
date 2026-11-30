@@ -1,0 +1,25 @@
+{
+  "name": "push-guard",
+  "version": "0.1.0",
+  "description": "push-guard: stops API keys, passwords and secret files from being committed or pushed.",
+  "type": "module",
+  "bin": {
+    "push-guard": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "scan.js",
+    "agent.js",
+    "action.yml",
+    "detectors/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "license": "MIT",
+  "private": true
+}

@@ -1,0 +1,3 @@
+# Paths push-guard skips. Its own tests and the practice playground are full of fake keys on purpose.
+push-guard/test/
+push-guard/playground/

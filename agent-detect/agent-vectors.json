@@ -1,0 +1,23 @@
+[
+  { "env": {}, "agent": null },
+  { "env": { "TERM_PROGRAM": "vscode", "GIT_PAGER": "cat" }, "agent": null },
+  { "env": { "CLAUDECODE": "1" }, "agent": "claude-code" },
+  { "env": { "CLAUDE_CODE_CHILD_SESSION": "1" }, "agent": "claude-code" },
+  { "env": { "CLAUDECODE": "1", "CLAUDE_CODE_IS_COWORK": "1" }, "agent": "claude-cowork" },
+  { "env": { "CODEX_SANDBOX": "seatbelt" }, "agent": "codex" },
+  { "env": { "GEMINI_CLI": "1" }, "agent": "gemini-cli" },
+  { "env": { "GEMINI_CLI": "0" }, "agent": null },
+  { "env": { "COPILOT_AGENT_SESSION_ID": "s1" }, "agent": "copilot" },
+  { "env": { "CURSOR_AGENT": "1" }, "agent": "cursor" },
+  { "env": { "CURSOR_AGENT": "false" }, "agent": null },
+  { "env": { "AGENT": "amp" }, "agent": "amp" },
+  { "env": { "AWS_EXECUTION_ENV": "AmazonQ-For-CLI Version/1.2" }, "agent": "amazon-q" },
+  { "env": { "CLAUDECODE": "" }, "agent": null },
+  { "env": { "AI_AGENT": "my-harness@2.1" }, "agent": "my-harness" },
+  { "env": { "AI_AGENT": "my-harness_2.1_auto" }, "agent": "my-harness" },
+  { "env": { "AI_AGENT": "true" }, "agent": "unknown-agent" },
+  { "env": { "AI_AGENT": "off" }, "agent": null },
+  { "env": { "AI_AGENT": "bad name; rm -rf" }, "agent": "unknown-agent" },
+  { "env": { "PUSH_GUARD_AGENT": "1" }, "agent": "unknown-agent" },
+  { "env": { "PUSH_GUARD_AGENT": "0" }, "agent": null }
+]
