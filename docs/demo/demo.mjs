@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const BIN = fileURLToPath(new URL('../../cli/bin.js', import.meta.url));
 const key = ['sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe'].join(''); // synthetic push-guard:allow
 const hook = (event) => JSON.parse(execFileSync(process.execPath, [BIN, 'hook'], { input: JSON.stringify(event) })).systemMessage;
-const call = hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `echo "API_KEY=${key}" > deploy.sh && echo "owner=dana.levi@client-firm.test" >> deploy.sh` } });
+const call = hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `echo "API_KEY=${key}" > deploy.sh && echo "owner=dana.levi@client-firm.test" >> deploy.sh` } }); // synthetic push-guard:allow
 
 const lines = [
   ['dim', 'Staged agent session. The Redoubt line is real hook output. Synthetic data.'],
