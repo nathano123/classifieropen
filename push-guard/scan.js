@@ -19,6 +19,8 @@ const EXTRA_KEY_PATTERNS = [
   ['Hugging Face token', /\bhf_[A-Za-z0-9]{34,}\b/g],
   ['SendGrid key', /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{30,}/g],
   ['Google OAuth secret', /\bGOCSPX-[A-Za-z0-9_-]{20,}/g],
+  // Files and diffs are read line by line, so a key block is recognised by its first line.
+  ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/g],
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
 ];
 

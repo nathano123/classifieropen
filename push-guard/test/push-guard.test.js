@@ -76,6 +76,12 @@ test('scan of a synthetic key prints category, count and line, never the value, 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('a private key is found by its first line, because files are read line by line', () => {
+  const header = j('-----BEGIN RSA ', 'PRIVATE KEY-----');
+  assert.deepEqual(blocks(header, 'notes.txt').map((r) => r.kind), ['Private key']);
+  assert.equal(blocks(j('-----BEGIN PUBLIC ', 'KEY-----'), 'notes.txt').length, 0);
+});
+
 test('sensitive file names', () => {
   assert.ok(checkFileName('.env'));
   assert.ok(checkFileName('backend/.env.production'));
