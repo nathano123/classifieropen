@@ -1,0 +1,32 @@
+name: Redoubt visibility scan
+description: Shows what sensitive data a pull request or push adds, as category, count and file:line. Never fails the build.
+branding:
+  icon: eye
+  color: blue
+inputs:
+  range:
+    description: Commit range to scan (base..head). Default is taken from the pull_request or push event.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Redoubt visibility scan
+      shell: bash
+      env:
+        INPUT_RANGE: ${{ inputs.range }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+        PUSH_AFTER: ${{ github.event.after }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        range="$INPUT_RANGE"
+        if [ -z "$range" ] && [ -n "$PR_BASE" ]; then range="$PR_BASE..$PR_HEAD"; fi
+        if [ -z "$range" ] && [ -n "$PUSH_AFTER" ]; then
+          if [ -n "$PUSH_BEFORE" ] && ! echo "$PUSH_BEFORE" | grep -qE '^0+$'; then range="$PUSH_BEFORE..$PUSH_AFTER";
+          else range="origin/$DEFAULT_BRANCH..$PUSH_AFTER"; fi
+        fi
+        if [ -z "$range" ]; then echo "No commit range to scan."; exit 0; fi
+        node "$ACTION_PATH/cli/bin.js" ci "$range" || echo "::warning title=Redoubt::The scan could not run; nothing was checked."

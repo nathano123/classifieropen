@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import { cmdScan } from './scan.js';
+import { cmdCi } from './ci.js';
 import { cmdHook } from './hook.js';
 import { cmdInit } from './init.js';
 
@@ -12,17 +13,19 @@ const USAGE = `Redoubt Open: see what sensitive data is about to move. Reports o
   redoubt-cli scan -             scan standard input
   redoubt-cli init               add the observational Claude Code hook to this project
   redoubt-cli init --remove      remove it and restore the settings
+  redoubt-cli ci <base>..<head>  scan the commits of a range (used by the GitHub Action)
   redoubt-cli --version
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
-// The hook must never get in the way, even when they break.
-const observing = cmd === 'hook' || args.includes('--never-fail');
+// The hook and the CI check must never get in the way, even when they break.
+const observing = cmd === 'hook' || cmd === 'ci' || args.includes('--never-fail');
 if (observing) process.on('uncaughtException', () => process.exit(0));
 
 async function main() {
   if (cmd === 'scan') return cmdScan(args);
   if (cmd === 'hook') return cmdHook();
+  if (cmd === 'ci') return cmdCi(args);
   if (cmd === 'init') return cmdInit(args);
   if (cmd === '--version' || cmd === '-v') {
     process.stdout.write(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version + '\n');
