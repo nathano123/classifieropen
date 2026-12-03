@@ -25,13 +25,14 @@ node redteam/redos.mjs   --adapter my-adapter.mjs --cap-ms 8000
 node redteam/stress-size.mjs --adapter my-adapter.mjs --sizes 100000,1000000
 ```
 
-Two adapters are included:
+Three adapters are included:
 
 - `adapters/sample-regex.mjs`: a deliberately naive regex baseline, the default target. It loses to most disguises,
   and `redos.mjs` finds a real hang in its email regex and a superlinear password lookbehind: a quick demo of what the
   tools catch.
 - `adapters/push-guard-secrets.mjs`: push-guard's own secret detector. CI runs `redos.mjs` against it (13 regexes,
   0 hangs).
+- `adapters/redoubt-presence.mjs`: the `redoubt-cli` presence scan, for `redos.mjs` only.
 
 ## Safety
 
