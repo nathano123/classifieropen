@@ -11,8 +11,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const BIN = path.join(ROOT, 'cli', 'bin.js');
 // Synthetic values, assembled at run time so no key-shaped literal is committed.
 const j = (...p) => p.join('');
-const KEY = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe');
-const EMAIL = j('dana.levi', '@', 'client-firm.test');
+const KEY = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe'); // synthetic push-guard:allow
+const EMAIL = j('dana.levi', '@', 'client-firm.test'); // synthetic push-guard:allow
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'redoubt-cli-'));
 const run = (args, opts = {}) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', ...opts });
 

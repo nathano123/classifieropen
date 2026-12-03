@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin.js');
 const j = (...p) => p.join('');
-const KEY = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe');
+const KEY = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe'); // synthetic push-guard:allow
 
 test('ci annotates what a range adds, even when a later commit deletes it, and always exits 0', () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'redoubt-ci-'));

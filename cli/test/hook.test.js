@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin.js');
 const j = (...p) => p.join('');
-const KEY = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe');
-const EMAIL = j('dana.levi', '@', 'client-firm.test');
+const KEY = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe'); // synthetic push-guard:allow
+const EMAIL = j('dana.levi', '@', 'client-firm.test'); // synthetic push-guard:allow
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'redoubt-hook-'));
 const run = (args, opts = {}) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', ...opts });
 const read = (f) => fs.readFileSync(f);
