@@ -41,7 +41,9 @@ Anyone, including an AI agent, who wants to get a value past the check can.
 - **Allow markers:** a line containing `push-guard:allow`, `gitleaks:allow` or `pragma: allowlist secret` is skipped
   by `scan`, the git hooks and CI (the agent hook ignores the marker).
 - **CI:** merge commits are not scanned, so something introduced while resolving a conflict is missed. At most 1,000
-  commits per run. GitHub shows only the first few annotations; the run summary lists all of them.
+  commits per run. GitHub shows only the first few annotations; the run summary lists all of them. A repository's
+  first commit is not scanned, because a range has to start at a commit: the first push to a new repository gets a
+  warning that nothing was checked. Run `npx redoubt-cli scan .` once to cover it.
 
 ## The Claude Code hook
 
