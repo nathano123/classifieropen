@@ -100,3 +100,18 @@ test('no code that ships (package, hooks, Action) can make a network call', () =
   for (const bad of ["await fetch('x')", "import https from 'node:https'", "require('net')", 'new XMLHttpRequest()']) assert.match(bad, NETWORK);
 });
 
+test('at run time, scan, hook and init open no connection', () => {
+  const dir = tmpdir();
+  const trap = path.join(dir, 'trap.cjs');
+  fs.writeFileSync(trap, `const boom = () => { require('fs').appendFileSync(${JSON.stringify(path.join(dir, 'called'))}, 'x'); throw new Error('network'); };
+for (const [m, names] of [['net', ['connect', 'createConnection']], ['tls', ['connect']], ['http', ['request', 'get']], ['https', ['request', 'get']], ['dns', ['lookup', 'resolve']], ['dgram', ['createSocket']]]) for (const n of names) require(m)[n] = boom;
+require('net').Socket.prototype.connect = boom;
+globalThis.fetch = boom;\n`);
+  fs.writeFileSync(path.join(dir, 'a.txt'), `${KEY}\n`);
+  const env = { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(trap)}` };
+  for (const [args, input] of [[['scan', 'a.txt']], [['hook'], JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: KEY })], [['init', '--dir', dir]], [['init', '--remove', '--dir', dir]]]) {
+    assert.equal(run(args, { cwd: dir, env, input }).status, 0, args.join(' '));
+  }
+  assert.equal(fs.existsSync(path.join(dir, 'called')), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
