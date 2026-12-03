@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// push-guard: stops API keys, passwords and secret files from leaving
-// the developer's machine. Three layers, same detection rules:
-//   pre-commit  - checks what is being committed (before it is in history)
-//   pre-push    - checks every commit about to be pushed (GitHub, GitLab, any remote)
-//   ci          - checks a pull request's commits in CI (GitHub Action), for people without the hooks
+// push-guard: shows when API keys, passwords or secret files are about to leave the developer's machine. It only
+// reports: it never stops a commit, a push or a CI run (blocking is part of the full Redoubt product). Three layers,
+// same detection rules:
+//   pre-commit  - looks at what is being committed (before it is in history)
+//   pre-push    - looks at every commit about to be pushed (GitHub, GitLab, any remote)
+//   ci          - looks at a pull request's commits in CI (GitHub Action), for people without the hooks
 //
 //   push-guard install [--global] [--push-only]
 //   push-guard uninstall [--global]
@@ -11,9 +12,9 @@
 //   push-guard ci <base>..<head>
 //   push-guard check-agent-tokens     (is Claude Code's token file on this machine readable by others?)
 //
-// Skipping: `push-guard:allow` on the line, globs in .pushguardignore, answer "y",
-// or PUSH_GUARD=allow (ask nothing) / off (no scan). When an AI coding agent is pushing (agent.js), skipping
-// also needs PUSH_GUARD_ALLOW_REASON="...". Decisions (never values) go to ~/.push-guard/logs/push-guard.jsonl.
+// Output is a category, a count and a location; never a value. Skip a line with `push-guard:allow`, paths with
+// globs in .pushguardignore, or the whole check with PUSH_GUARD=off. What was reported (categories and counts only)
+// goes to ~/.push-guard/logs/push-guard.jsonl, with the AI coding agent that was running, if one was (agent.js).
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -22,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanLine, addedLinesFromPatch, checkFileName, parseIgnore, catchAllIgnoreRules, ALLOW_MARKER } from './scan.js';
 import { detectAgent } from './agent.js';
+import { categoryOf, countByCategory, groupItems, formatRow, plural, printable, summaryText, annotation, stepSummary } from './categories.js';
 
 const PKG_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MARK = '# push-guard';
@@ -54,7 +56,7 @@ function loadIgnore(root) {
   return parseIgnore(content);
 }
 const ignored = (rules, file) => rules.some((re) => re.test(file));
-const mode = () => (process.env.PUSH_GUARD || '').toLowerCase();
+const mode = () => (process.env.PUSH_GUARD || '').toLowerCase(); // 'off' skips the check
 
 // ---------- scanning ----------
 const MARKER_ALL = new RegExp(ALLOW_MARKER.source, 'gi');
@@ -128,48 +130,29 @@ function scanStaged(rules, opts = {}) {
 }
 
 // ---------- reporting ----------
+// A finding keeps its detector detail only inside this file; what leaves is {category, file, line, commit}.
+const toItem = (f) => ({ category: categoryOf(f.kind), file: f.file, line: f.line, commit: f.commit });
+const isSkipListChange = (f) => /\.pushguardignore\)$/.test(f.kind);
+
 function report(findings, context) {
-  const blocks = findings.filter((f) => f.severity === 'block');
-  const warns = findings.filter((f) => f.severity === 'warn');
-  if (!findings.length) return { blocks, warns };
+  const items = findings.filter((f) => !isSkipListChange(f)).map(toItem);
+  if (!findings.length) return items;
   log();
-  log(c('1', `push-guard: ${blocks.length ? c('31', `${blocks.length} likely secret${blocks.length > 1 ? 's' : ''}`) : 'no secrets'}` +
-    `${warns.length ? `, ${c('33', `${warns.length} warning${warns.length > 1 ? 's' : ''}`)}` : ''} ${context}`));
+  log(c('1', `push-guard: ${items.length ? c('33', plural(items.length, 'sensitive item')) + ` (${summaryText(items)})` : 'no sensitive items'} ${context}`));
+  for (const row of groupItems(items)) log(formatRow(row));
+  const marked = findings.filter((f) => f.marker).length;
+  if (marked) log(`  ${marked} of these on a line marked push-guard:allow while an AI coding agent was running.`);
+  for (const f of findings.filter(isSkipListChange)) log(`  note: ${printable(f.file)} (the list of skipped files) changed.`);
+  if (items.length) log(c('2', 'Reported only, nothing was stopped. False alarm? Add "push-guard:allow" on that line or list the path in .pushguardignore.'));
   log();
-  for (const f of [...blocks, ...warns]) {
-    const icon = f.severity === 'block' ? c('31', '  ✖') : c('33', '  ⚠');
-    const where = f.line ? `${f.file}:${f.line}` : f.file;
-    const extra = [f.value && c('2', f.value), f.commit && c('2', `(commit ${f.commit})`)].filter(Boolean).join('  ');
-    log(`${icon} ${where}  ${f.kind}${extra ? '  ' + extra : ''}`);
-  }
-  log();
-  return { blocks, warns };
+  return items;
 }
 
-function askTty(question) {
-  if (process.env.PUSH_GUARD_NO_TTY) return null; // tests / CI
-  let fd;
-  try { fd = fs.openSync('/dev/tty', 'r+'); } catch { return null; }
-  try {
-    fs.writeSync(fd, question);
-    const buf = Buffer.alloc(256);
-    let answer = '';
-    for (;;) {
-      const n = fs.readSync(fd, buf, 0, buf.length, null);
-      if (n <= 0) break;
-      answer += buf.toString('utf8', 0, n);
-      if (answer.includes('\n') || answer.includes('\r')) break;
-    }
-    return answer.replace(/[\x00-\x1f\x7f]/g, '').trim().toLowerCase();
-  } catch { return null; } finally { fs.closeSync(fd); }
-}
-
-// Shared decision for the local hooks: secrets -> ask; warnings only -> report and continue.
 // ---------- activity log ----------
-// What the guard decided, never what it found: kinds and counts, the repo's folder name, who acted (person or the
-// detected agent) and the reason given. Owner-only file in an owner-only folder under ~/.push-guard (set by the user, not
-// by a repo: a cloned repo cannot turn it off), capped at 1 MiB with one older file kept. PUSH_GUARD_LOG=off
-// turns it off. A log that cannot be written never blocks work.
+// What the guard reported, never what it found: categories and counts, the repo's folder name and who acted (person or
+// the detected agent). Owner-only file in an owner-only folder under ~/.push-guard (set by the user, not by a repo: a
+// cloned repo cannot turn it off), capped at 1 MiB with one older file kept. PUSH_GUARD_LOG=off turns it off. A log
+// that cannot be written never gets in the way.
 const LOG_CAP = 1024 * 1024;
 const activityLogPath = () => path.join(guardHome(), 'logs', 'push-guard.jsonl');
 function record(entry) {
@@ -180,48 +163,18 @@ function record(entry) {
     fs.chmodSync(path.dirname(file), 0o700);
     try { if (fs.statSync(file).size > LOG_CAP) fs.renameSync(file, file + '.1'); } catch {}
     const fd = fs.openSync(file, 'a', 0o600);
-    try { fs.fchmodSync(fd, 0o600); fs.writeSync(fd, JSON.stringify({ v: 1, ts: new Date().toISOString(), ...entry }) + '\n'); } finally { fs.closeSync(fd); }
+    try { fs.fchmodSync(fd, 0o600); fs.writeSync(fd, JSON.stringify({ v: 2, ts: new Date().toISOString(), ...entry }) + '\n'); } finally { fs.closeSync(fd); }
   } catch {}
 }
-const countKinds = (list) => list.reduce((m, f) => ({ ...m, [f.kind]: (m[f.kind] || 0) + 1 }), {});
-const MIN_REASON = 10;
 
-function decide(findings, { context, action, history, agent = null, root = null }) {
-  const { blocks, warns } = report(findings, context);
-  const reason = (process.env.PUSH_GUARD_ALLOW_REASON || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 300) || null;
-  const note = (outcome) => record({ action, repo: root ? path.basename(root) : null, outcome, agent, reason,
-    blocks: countKinds(blocks), warnings: countKinds(warns), allowMarkedByAgent: warns.filter((f) => f.marker).length });
-  if (!blocks.length) { if (warns.length) note('warned'); return 0; }
-  if (agent) log(c('33', `This ${action} is being made by an AI coding agent (${agent}).`));
-  if (history) log('Once pushed, a secret stays in the history even if a later commit deletes it, so the key would need rotating.');
-  log(c('2', 'Not a secret? Add "push-guard:allow" on that line or list the path in .pushguardignore.'));
-  log(c('2', history
-    ? 'Real secret? Remove it, rewrite the commit (git commit --amend / git rebase -i), move it to an env var.'
-    : 'Real secret? Remove it from the file (use an env var or secret manager) and stage again.'));
-  log();
-  const needReason = agent && (!reason || reason.length < MIN_REASON);
-  const how = `PUSH_GUARD=allow PUSH_GUARD_ALLOW_REASON="why this is safe to ${action}" git ${action}`;
-  if (mode() === 'allow' || mode() === 'yes') {
-    // An agent may go ahead, but only with a reason a person can read later in the activity log.
-    if (needReason) {
-      log(c('31', `Stopped: an agent is skipping this check without a reason. To ${action} anyway, say why: ${how}`));
-      note('stopped:agent-without-reason');
-      return 1;
-    }
-    log(`PUSH_GUARD=allow set: ${action} anyway.${reason ? ` Reason recorded: ${reason}` : ''}`);
-    note('allowed:env');
-    return 0;
+// Shared ending for the local hooks: report, note it in the log, and always let git carry on.
+function observe(findings, { context, action, agent = null, root = null }) {
+  const items = report(findings, context);
+  if (findings.length) {
+    record({ action, repo: root ? path.basename(root) : null, outcome: 'reported', agent, items: countByCategory(items),
+      allowMarkedByAgent: findings.filter((f) => f.marker).length, skipListChanged: findings.some(isSkipListChange) });
   }
-  const answer = askTty(c('1', `${action[0].toUpperCase()}${action.slice(1)} anyway? [y/N] `));
-  if (answer === null) {
-    log(c('31', `Stopped (no terminal to ask). To ${action} anyway: ${agent ? how : `PUSH_GUARD=allow git ${action}`}`));
-    note('stopped:no-terminal');
-    return 1;
-  }
-  if (answer === 'y' || answer === 'yes') { log(`OK, going ahead with the ${action}.`); note('allowed:person-answered'); return 0; }
-  log(c('31', `Cancelled. Nothing was ${action === 'push' ? 'sent' : 'committed'}.`));
-  note('cancelled');
-  return 1;
+  return 0;
 }
 
 // ---------- commands ----------
@@ -242,10 +195,9 @@ function cmdPrePush(remote) {
   const agent = detectAgent();
   const findings = scanCommits(list, rules, { agent });
   if (list.length > MAX_COMMITS) log(c('33', `push-guard: only the newest ${MAX_COMMITS} of ${list.length} commits were checked.`));
-  return decide(findings, {
+  return observe(findings, {
     context: `in the ${list.length} commit${list.length > 1 ? 's' : ''} you're pushing to ${remote || 'the remote'}`,
     action: 'push',
-    history: true,
     agent,
     root,
   });
@@ -256,26 +208,22 @@ function cmdPreCommit() {
   const root = repoRoot();
   if (!root) return 0;
   const agent = detectAgent();
-  return decide(scanStaged(loadIgnore(root), { agent }), { context: 'in what you are committing', action: 'commit', history: false, agent, root });
+  return observe(scanStaged(loadIgnore(root), { agent }), { context: 'in what you are committing', action: 'commit', agent, root });
 }
 
-// CI: scan the commits of a range, no prompt, GitHub annotations, exit 1 on secrets.
+// CI: look at the commits of a range, annotate and summarise. Never fails the run over a finding or its own error.
 function cmdCi(range) {
   const root = repoRoot();
-  if (!root || !range) { log('Usage: push-guard ci <base>..<head>'); return 2; }
-  const commits = git(['rev-list', '--no-merges', range]).split('\n').filter(Boolean);
+  if (!root || !range || range.startsWith('-')) { log('Usage: push-guard ci <base>..<head>'); return 2; }
+  const commits = git(['rev-list', '--no-merges', range, '--']).split('\n').filter(Boolean);
   const findings = scanCommits(commits, loadIgnore(root));
-  const { blocks, warns } = report(findings, `in ${commits.length} commit${commits.length === 1 ? '' : 's'} (${range})`);
+  const items = report(findings, `in ${plural(commits.length, 'commit')} (${range})`);
   if (process.env.GITHUB_ACTIONS) {
-    const esc = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-    for (const f of [...blocks, ...warns]) {
-      const level = f.severity === 'block' ? 'error' : 'warning';
-      const loc = `file=${f.file}${f.line ? `,line=${f.line}` : ''}`;
-      process.stdout.write(`::${level} ${loc},title=push-guard: ${esc(f.kind)}::${esc(`${f.kind}${f.value ? ` (${f.value})` : ''}${f.commit ? ` in commit ${f.commit}` : ''}. If it is real, rotate it: it is in the branch history.`)}\n`);
-    }
+    for (const row of groupItems(items)) process.stdout.write(annotation(row, 'push-guard') + '\n');
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, stepSummary('push-guard', items));
   }
-  if (!findings.length) log(`push-guard: no secrets in ${commits.length} commit${commits.length === 1 ? '' : 's'}.`);
-  return blocks.length ? 1 : 0;
+  if (!findings.length) log(`push-guard: no secrets found by the rules in ${plural(commits.length, 'commit')}.`);
+  return 0;
 }
 
 function cmdScan(args) {
@@ -303,40 +251,26 @@ function cmdScan(args) {
       scanAdded(lines, rules, null, seen, findings);
     }
   }
-  const { blocks } = report(findings, 'found');
-  if (!findings.length) log('push-guard: no secrets found.');
-  return blocks.length ? 1 : 0;
+  report(findings, 'found');
+  if (!findings.length) log('push-guard: no secrets found by the rules.');
+  return 0;
 }
 
 // ---------- agent token files on this machine ----------
 // Claude Code stores its sign-in and MCP OAuth tokens in .credentials.json in plain text on Linux and Windows (on macOS
-// in the Keychain, falling back to the file). Reports whether the file exists, who can read it and how many tokens it
-// holds, never a value. Exit 1 when the file is readable by others; 0 otherwise (a 0600 file is what Claude Code
-// intends, but it is still plain text: say so).
+// in the Keychain, falling back to the file). Reports how many tokens the file holds, never a value.
 function cmdCheckAgentTokens() {
   const dir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const file = path.join(dir, '.credentials.json');
-  let st;
-  try { st = fs.statSync(file); } catch {
-    log(`push-guard: no ${file}.${process.platform === 'darwin' ? ' On macOS Claude Code keeps its tokens in the Keychain.' : ''}`);
-    return 0;
-  }
-  let mcp = 0, account = false, parsed = true;
+  if (!fs.existsSync(file)) { log(`push-guard: no ${printable(file)}.`); return 0; }
+  let count = 0;
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    mcp = j && typeof j.mcpOAuth === 'object' && j.mcpOAuth ? Object.keys(j.mcpOAuth).length : 0;
-    account = !!(j && (j.claudeAiOauth || j.oauthAccount));
-  } catch { parsed = false; }
-  const mode = st.mode & 0o777;
-  const open = (mode & 0o077) !== 0;
-  log(`push-guard: ${file} (permissions ${mode.toString(8).padStart(3, '0')})`);
-  if (!parsed) log('  Not readable as JSON; contents not checked.');
-  else log(`  Holds ${account ? 'a Claude sign-in token and ' : ''}${mcp} MCP server token${mcp === 1 ? '' : 's'}, stored as plain text.`);
-  if (open) {
-    log(c('31', `  Other users on this machine can read it. Fix: chmod 600 "${file}"`));
-    return 1;
-  }
-  log('  Only you can read it, but any program running as you (including agents and their tools) can. Never commit or sync this file; sign out of MCP servers you no longer use.');
+    count = (j && typeof j.mcpOAuth === 'object' && j.mcpOAuth ? Object.keys(j.mcpOAuth).length : 0) + (j && (j.claudeAiOauth || j.oauthAccount) ? 1 : 0);
+  } catch { log(`push-guard: ${printable(file)} could not be read; not checked.`); return 0; }
+  if (!count) { log(`push-guard: no sensitive items found in ${printable(file)}.`); return 0; }
+  log(`push-guard: ${plural(count, 'sensitive item')} (Access token ${count})`);
+  log(formatRow({ category: 'Access token', file, line: null, commit: null, count }));
   return 0;
 }
 
@@ -348,7 +282,7 @@ function installPackageCopy() {
   const tmp = `${dest}.tmp-${process.pid}`;
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
-  for (const name of ['cli.js', 'scan.js', 'agent.js', 'package.json', 'README.md', 'action.yml', 'detectors']) {
+  for (const name of ['cli.js', 'scan.js', 'agent.js', 'categories.js', 'package.json', 'README.md', 'action.yml', 'detectors']) {
     const src = path.join(PKG_DIR, name);
     if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, name), { recursive: true });
   }
@@ -360,7 +294,8 @@ function installPackageCopy() {
 function hookScript(hookName, sub, { chainLocal }) {
   const cli = path.join(installedPkgDir(), 'cli.js');
   const readsStdin = hookName === 'pre-push';
-  const run = readsStdin ? `printf '%s\\n' "$input" | "$NODE" "${cli}" ${sub} "$@" || exit 1` : `"$NODE" "${cli}" ${sub} "$@" || exit 1`;
+  // The check only reports, so even a crash of node must not stop git ("|| true"). The repo's own hooks below keep their say.
+  const run = readsStdin ? `printf '%s\\n' "$input" | "$NODE" "${cli}" ${sub} "$@" || true` : `"$NODE" "${cli}" ${sub} "$@" || true`;
   const chainCmd = (h) => (readsStdin ? `printf '%s\\n' "$input" | "${h}" "$@" || exit 1` : `"${h}" "$@" || exit 1`);
   return `#!/bin/sh
 ${MARK} ${hookName}
@@ -471,8 +406,10 @@ try {
     code = cmd ? 1 : 0;
   }
 } catch (err) {
-  // A bug in the guard must not silently block work: say so and let git continue.
-  log(`push-guard check failed (${String(err.message).split('\n')[0]}); not checked.`);
-  code = ['pre-push', 'pre-commit'].includes(cmd) ? 0 : 1;
+  // A bug in the guard must not get in the way: say so and let git or CI continue. The error text is not printed: it
+  // can quote the content being checked.
+  log(`push-guard: the check failed (${printable(err.code || err.name || 'error')}); not checked.`);
+  if (cmd === 'ci' && process.env.GITHUB_ACTIONS) process.stdout.write('::warning title=push-guard::The check failed, nothing was checked. Is actions/checkout using fetch-depth: 0?\n');
+  code = ['pre-push', 'pre-commit', 'scan', 'ci', 'check-agent-tokens'].includes(cmd) ? 0 : 1;
 }
 process.exit(code);

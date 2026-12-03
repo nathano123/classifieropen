@@ -20,9 +20,15 @@ const ANTHROPIC = j('sk-ant-', 'api03-', 'q9Zr4LmT2vXw8KpN6bYcHs1JdF0gRtUe');
 const GITHUB = j('ghp_', 'Z8x2LmQ4vT9wK1pN6bYcHs3JdF0gRtUeA7');
 const AWS_SECRET = j('wJalrXUtnF', 'MI/K7MDENG', '/bPxRfiCYz', 'Q2kd8Lmn4P');
 
+// Free-tier contract: no value, no masked fragment of it, no vendor name.
+function assertNoDetail(output, secret) {
+  for (let i = 0; i + 6 <= secret.length; i += 3) assert.ok(!output.includes(secret.slice(i, i + 6)), 'part of the value was printed');
+  assert.doesNotMatch(output, /\*{3,}|Anthropic|GitHub token/);
+}
+
 const blocks = (line, file = 'src/app.js') => scanLine(line, file).filter((r) => r.severity === 'block');
 
-test('vendor keys are blocked, and the reported value is masked', () => {
+test('vendor keys are found, and the reported value is masked', () => {
   for (const line of [`const key = "${ANTHROPIC}";`, `TOKEN=${GITHUB}`, `aws_secret_access_key = ${AWS_SECRET}`]) {
     const r = blocks(line, 'config/settings.py');
     assert.equal(r.length, 1, line);
@@ -59,6 +65,17 @@ test('personal and payment data is out of scope: secrets only', () => {
   assert.equal(scanLine('contact: someone@example.org').length, 0);
 });
 
+test('scan of a synthetic key prints category, count and line, never the value, and exits 0', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'push-guard-scan-'));
+  fs.writeFileSync(path.join(dir, 'config.js'), `const a = 1;\nconst key = "${ANTHROPIC}";\n`);
+  const r = spawnSync(process.execPath, [CLI, 'scan', 'config.js'], { cwd: dir, env: { ...personEnv(), NO_COLOR: '1' }, encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /1 sensitive item \(API key 1\)/);
+  assert.match(r.stderr, /config\.js:2 {2}API key {2}x1/);
+  assertNoDetail(r.stdout + r.stderr, ANTHROPIC);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('sensitive file names', () => {
   assert.ok(checkFileName('.env'));
   assert.ok(checkFileName('backend/.env.production'));
@@ -77,7 +94,7 @@ test('patch parsing and ignore globs', () => {
   assert.ok(!rules.some((r) => r.test('src/app.js')));
 });
 
-test('end to end: a real git push with a secret is stopped, a clean one goes through', () => {
+test('end to end: a real git push with a secret is reported and still goes through', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'push-guard-'));
   const g = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
   const remote = path.join(tmp, 'remote.git');
@@ -88,7 +105,7 @@ test('end to end: a real git push with a secret is stopped, a clean one goes thr
   g(repo, 'config', 'user.name', 't');
   g(repo, 'config', 'core.hooksPath', '.git/hooks'); // ignore any global hooksPath on this machine
   g(repo, 'remote', 'add', 'origin', remote);
-  const env = { ...personEnv(), PUSH_GUARD_NO_TTY: '1', NO_COLOR: '1', PUSH_GUARD_HOME: path.join(tmp, 'home') };
+  const env = { ...personEnv(), NO_COLOR: '1', PUSH_GUARD_HOME: path.join(tmp, 'home') };
   execFileSync(process.execPath, [CLI, 'install', '--push-only'], { cwd: repo, stdio: 'pipe', env });
   assert.ok(fs.existsSync(path.join(tmp, 'home', 'push-guard', 'detectors')), 'program copied out of the checkout');
   assert.match(fs.readFileSync(path.join(repo, '.git', 'hooks', 'pre-push'), 'utf8'), /home\/push-guard\/cli\.js/);
@@ -97,25 +114,25 @@ test('end to end: a real git push with a secret is stopped, a clean one goes thr
   fs.writeFileSync(path.join(repo, 'app.js'), 'console.log("hi");\n');
   g(repo, 'add', '.');
   g(repo, 'commit', '-qm', 'clean');
-  assert.equal(push().status, 0, 'clean push should pass');
+  const clean = push();
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.doesNotMatch(clean.stderr, /push-guard/);
 
-  // Secret added in one commit and deleted in the next: still in history, still caught.
+  // Secret added in one commit and deleted in the next: still in history, still reported.
   fs.writeFileSync(path.join(repo, 'app.js'), `const key = "${ANTHROPIC}";\n`);
   g(repo, 'commit', '-qam', 'add key');
   fs.writeFileSync(path.join(repo, 'app.js'), 'const key = process.env.KEY;\n');
   g(repo, 'commit', '-qam', 'remove key');
-  const blocked = push();
-  assert.notEqual(blocked.status, 0, 'push with secret in history must be blocked');
-  assert.match(blocked.stderr, /Anthropic API key/);
-  assert.match(blocked.stderr, /app\.js:1/);
-  assert.ok(!blocked.stderr.includes(ANTHROPIC), 'full secret never printed');
-
-  const allowed = spawnSync('git', ['push', '-q', 'origin', 'main'], { cwd: repo, env: { ...env, PUSH_GUARD: 'allow' }, encoding: 'utf8' });
-  assert.equal(allowed.status, 0, 'explicit override pushes');
+  const flagged = push();
+  assert.equal(flagged.status, 0, 'the push is never stopped');
+  assert.match(flagged.stderr, /1 sensitive item \(API key 1\)/);
+  assert.match(flagged.stderr, /app\.js:1 {2}API key {2}x1 {2}\(commit [0-9a-f]{7}\)/);
+  assertNoDetail(flagged.stderr, ANTHROPIC);
+  assert.equal(g(remote, 'rev-parse', 'main'), g(repo, 'rev-parse', 'main'), 'the commits arrived');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('pre-commit: a staged secret stops the commit; ci mode fails a range with a secret', () => {
+test('pre-commit reports a staged secret and lets the commit through; ci annotates and passes', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'push-guard-'));
   const g = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
   const repo = path.join(tmp, 'repo');
@@ -123,7 +140,7 @@ test('pre-commit: a staged secret stops the commit; ci mode fails a range with a
   g(repo, 'config', 'user.email', 't@t');
   g(repo, 'config', 'user.name', 't');
   g(repo, 'config', 'core.hooksPath', '.git/hooks');
-  const env = { ...personEnv(), PUSH_GUARD_NO_TTY: '1', NO_COLOR: '1', PUSH_GUARD_HOME: path.join(tmp, 'home') };
+  const env = { ...personEnv(), NO_COLOR: '1', PUSH_GUARD_HOME: path.join(tmp, 'home') };
   execFileSync(process.execPath, [CLI, 'install'], { cwd: repo, stdio: 'pipe', env });
   const commit = (msg) => spawnSync('git', ['commit', '-qm', msg], { cwd: repo, env, encoding: 'utf8' });
 
@@ -134,18 +151,23 @@ test('pre-commit: a staged secret stops the commit; ci mode fails a range with a
   fs.writeFileSync(path.join(repo, '.env'), 'X=1\n');
   g(repo, 'add', '.');
   const r = commit('env file');
-  assert.notEqual(r.status, 0, '.env commit must stop');
-  assert.match(r.stderr, /Sensitive file: \.env/);
-  g(repo, 'rm', '-q', '--cached', '.env');
+  assert.equal(r.status, 0, 'a .env commit is not stopped');
+  assert.match(r.stderr, /\.env {2}Sensitive file {2}x1/);
 
   fs.writeFileSync(path.join(repo, 'a.js'), `k = "${GITHUB}"\n`);
   g(repo, 'add', '.');
-  assert.equal(spawnSync('git', ['commit', '-qm', 'key'], { cwd: repo, env: { ...env, PUSH_GUARD: 'allow' } }).status, 0);
-  const ci = spawnSync(process.execPath, [CLI, 'ci', 'HEAD~1..HEAD'], { cwd: repo, env: { ...env, GITHUB_ACTIONS: 'true' }, encoding: 'utf8' });
-  assert.equal(ci.status, 1);
-  assert.match(ci.stdout, /^::error file=a\.js,line=1,title=push-guard: API key/m);
-  assert.ok(!ci.stdout.includes(GITHUB));
+  assert.equal(commit('key').status, 0);
+  const summary = path.join(tmp, 'summary.md');
+  const ci = spawnSync(process.execPath, [CLI, 'ci', 'HEAD~1..HEAD'], { cwd: repo, env: { ...env, GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: summary }, encoding: 'utf8' });
+  assert.equal(ci.status, 0, 'ci never fails on a finding');
+  assert.match(ci.stdout, /^::warning file=a\.js,line=1,title=push-guard::API key x1 in commit [0-9a-f]{7}$/m);
+  assert.doesNotMatch(ci.stdout, /::error/);
+  assert.match(fs.readFileSync(summary, 'utf8'), /\| API key \| 1 \| a\.js:1 \|/);
+  for (const out of [ci.stdout, ci.stderr, fs.readFileSync(summary, 'utf8')]) assertNoDetail(out, GITHUB);
   assert.equal(spawnSync(process.execPath, [CLI, 'ci', 'HEAD..HEAD'], { cwd: repo, env }).status, 0);
+  const broken = spawnSync(process.execPath, [CLI, 'ci', 'nosuch..HEAD'], { cwd: repo, env: { ...env, GITHUB_ACTIONS: 'true' }, encoding: 'utf8' });
+  assert.equal(broken.status, 0, 'a check that cannot run does not fail the run');
+  assert.match(broken.stdout, /^::warning title=push-guard::The check failed/m);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -178,29 +200,24 @@ function agentRepo() {
   g('init', '-q', '-b', 'main'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't');
   g('config', 'core.hooksPath', '.git/hooks');
   const home = path.join(tmp, 'home');
-  const base = { ...personEnv(), PUSH_GUARD_NO_TTY: '1', NO_COLOR: '1', PUSH_GUARD_HOME: home };
+  const base = { ...personEnv(), NO_COLOR: '1', PUSH_GUARD_HOME: home };
   execFileSync(process.execPath, [CLI, 'install'], { cwd: repo, stdio: 'pipe', env: base });
   const commit = (file, text, env) => { fs.writeFileSync(path.join(repo, file), text); g('add', file); return spawnSync('git', ['commit', '-qm', file], { cwd: repo, env: { ...base, ...env }, encoding: 'utf8' }); };
   const logLines = () => { try { return fs.readFileSync(path.join(home, 'logs', 'push-guard.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
   return { tmp, repo, home, commit, logLines };
 }
 
-test('an agent that skips the check must give a reason, and the decision is logged without the value', () => {
+test('what was reported is logged with the agent that was running, without any value or file name', () => {
   const { tmp, home, commit, logLines } = agentRepo();
-  const AGENT = { CLAUDECODE: '1' };
-  const noReason = commit('a.js', `const k = "${ANTHROPIC}";\n`, { ...AGENT, PUSH_GUARD: 'allow' });
-  assert.notEqual(noReason.status, 0, 'agent without a reason is stopped');
-  assert.match(noReason.stderr, /AI coding agent \(claude-code\)/);
-  assert.match(noReason.stderr, /PUSH_GUARD_ALLOW_REASON/);
-  const withReason = commit('a.js', `const k = "${ANTHROPIC}";\n`, { ...AGENT, PUSH_GUARD: 'allow', PUSH_GUARD_ALLOW_REASON: 'synthetic key for the scanner tests' });
-  assert.equal(withReason.status, 0, withReason.stderr);
-  const person = commit('b.js', `const k = "${GITHUB}";\n`, { PUSH_GUARD: 'allow' });
-  assert.equal(person.status, 0, 'a person may still skip without a reason');
+  const byAgent = commit('a.js', `const k = "${ANTHROPIC}";\n`, { CLAUDECODE: '1' });
+  assert.equal(byAgent.status, 0, byAgent.stderr);
+  const person = commit('b.js', `const k = "${GITHUB}";\n`, {});
+  assert.equal(person.status, 0, person.stderr);
   const entries = logLines();
-  assert.deepEqual(entries.map((e) => [e.outcome, e.agent]), [['stopped:agent-without-reason', 'claude-code'], ['allowed:env', 'claude-code'], ['allowed:env', null]]);
-  assert.equal(entries[1].reason, 'synthetic key for the scanner tests');
+  assert.deepEqual(entries.map((e) => [e.outcome, e.agent, e.items]), [['reported', 'claude-code', { 'API key': 1 }], ['reported', null, { 'API key': 1 }]]);
   const raw = fs.readFileSync(path.join(home, 'logs', 'push-guard.jsonl'), 'utf8');
   assert.ok(!raw.includes(ANTHROPIC.slice(8, 20)) && !raw.includes(GITHUB.slice(4, 16)), 'no value in the log');
+  assert.ok(!raw.includes('a.js') && !/Anthropic|GitHub/.test(raw), 'no file name or vendor in the log');
   assert.equal(fs.statSync(path.join(home, 'logs', 'push-guard.jsonl')).mode & 0o777, 0o600);
   assert.equal(fs.statSync(path.join(home, 'logs')).mode & 0o777, 0o700);
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -210,26 +227,29 @@ test('while an agent is running, a push-guard:allow that hides a secret is shown
   const { tmp, commit, logLines } = agentRepo();
   const marked = `const k = "${ANTHROPIC}"; // push-guard` + ':allow\n';
   const person = commit('m.js', marked, {});
-  assert.equal(person.status, 0); assert.doesNotMatch(person.stderr, /Marked push-guard:allow/);
+  assert.equal(person.status, 0); assert.doesNotMatch(person.stderr, /sensitive item/);
   const agent = commit('n.js', marked.replace('const k', 'const k2'), { CLAUDECODE: '1' });
-  assert.equal(agent.status, 0, 'a warning, not a stop');
-  assert.match(agent.stderr, /Marked push-guard:allow \(.+\), pushed by an agent/);
+  assert.equal(agent.status, 0);
+  assert.match(agent.stderr, /n\.js:1 {2}API key {2}x1/);
+  assert.match(agent.stderr, /1 of these on a line marked push-guard:allow while an AI coding agent was running/);
+  assertNoDetail(agent.stderr, ANTHROPIC);
   assert.equal(logLines().at(-1).allowMarkedByAgent, 1);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('changing .pushguardignore is shown; an agent changing it needs a reason', () => {
-  const { tmp, commit } = agentRepo();
+test('changing .pushguardignore is shown, for a person and for an agent', () => {
+  const { tmp, commit, logLines } = agentRepo();
   const person = commit('.pushguardignore', 'fixtures/\n', {});
-  assert.equal(person.status, 0); assert.match(person.stderr, /Changed the list of files push-guard skips/);
+  assert.equal(person.status, 0); assert.match(person.stderr, /\.pushguardignore \(the list of skipped files\) changed/);
   const agent = commit('.pushguardignore', 'fixtures/\nsrc/\n', { CLAUDECODE: '1' });
-  assert.notEqual(agent.status, 0);
+  assert.equal(agent.status, 0); assert.match(agent.stderr, /list of skipped files\) changed/);
+  assert.deepEqual([logLines().at(-1).agent, logLines().at(-1).skipListChanged], ['claude-code', true]);
   const catchAll = commit('.pushguardignore', '*\n', {});
   assert.match(catchAll.stderr, /would skip every file; not applied/);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('check-agent-tokens reports permissions and token counts, never values', () => {
+test('check-agent-tokens reports a count and a location, never values, and does not fail', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-cfg-'));
   const file = path.join(dir, '.credentials.json');
   const run = () => spawnSync(process.execPath, [CLI, 'check-agent-tokens'], { env: { ...personEnv(), NO_COLOR: '1', CLAUDE_CONFIG_DIR: dir }, encoding: 'utf8' });
@@ -237,12 +257,10 @@ test('check-agent-tokens reports permissions and token counts, never values', ()
   const secret = j('tok', 'en-not-real-', 'Zq81Lm');
   fs.writeFileSync(file, JSON.stringify({ mcpOAuth: { a: { accessToken: secret }, b: { accessToken: secret } } }), { mode: 0o644 });
   fs.chmodSync(file, 0o644);
-  let r = run();
-  assert.equal(r.status, 1, 'readable by others');
-  assert.match(r.stderr, /2 MCP server tokens/); assert.match(r.stderr, /chmod 600/);
+  const r = run();
+  assert.equal(r.status, 0, 'a finding never fails');
+  assert.match(r.stderr, /2 sensitive items \(Access token 2\)/);
+  assert.ok(r.stderr.includes(file));
   assert.ok(!r.stderr.includes(secret));
-  fs.chmodSync(file, 0o600);
-  r = run();
-  assert.equal(r.status, 0); assert.match(r.stderr, /plain text/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
