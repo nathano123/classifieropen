@@ -4,7 +4,7 @@ Nothing here has been run. Do it by hand, in order.
 
 ## Before
 - [ ] Put the real waitlist / contact link in `README.md` (see the TODO comment).
-- [ ] Decide on the benchmark rows in `README.md` and `docs/BENCHMARKS.md` (the development-tier note in particular).
+- [ ] Check the benchmark rows in `README.md` and `docs/BENCHMARKS.md`: holdout and development tier stay side by side.
 - [ ] Review and merge the release branch into `main`.
 - [ ] `npm test` passes on a clean clone; CI is green.
 - [ ] `npm pack --dry-run` lists only `cli/`, the rules, `chunked-detect/chunks.mjs`, the docs, `README.md`,

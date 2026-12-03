@@ -63,12 +63,13 @@ repos:
 
 ## Benchmarks
 
-Neither detection number below measures this package. They come from the rules engine of the full Redoubt product.
+None of the detection numbers below measures this package. They come from the rules engine of the full Redoubt product.
 This package's own accuracy has not been measured. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 | Result | Dataset | Date | Method |
 |---|---|---|---|
-| 89.1% recall, 0.4% false alarms | Full product, rules only. Golden set v1 **development tier** (synthetic) | 2026-12-02 | Rules were tuned on this tier. It is not a holdout, and the holdout scored worse. |
+| **79.7% recall, 7.6% false alarms** | Full product, rules only. Golden set v1 **holdout tier** (synthetic) | 2026-12-02 | Not used to choose any fix. |
+| 89.1% recall, 0.4% false alarms | Full product, rules only. Golden set v1 **development tier** (synthetic) | 2026-12-02 | Rules were tuned on this tier, so read the holdout row first. |
 | 0 of 770 clean items flagged | Full product, rules only. seed-v1 (**synthetic**) | 2026-12-01 | Rules were tuned on this set: a regression baseline. |
 | 1 MB CSV scan 45 s to 0.7 s | Full product's browser extension, one synthetic CSV | 2026-11-29 | Same machine, whole text against overlapping chunks, same findings. |
 
