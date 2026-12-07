@@ -5,7 +5,8 @@
 // sensitive file names (.env, *.pem, id_rsa ...) and the rules that keep false alarms down in code.
 // Pure functions, no I/O, so it is easy to test.
 
-import { detectSecrets } from './detectors/secrets.js';
+import { detectSecrets, isPlaceholderBody } from './detectors/secrets.js';
+import { shannonEntropy } from './detectors/util.js';
 
 // --- extra vendor formats (all "high": the prefix alone identifies a secret)
 const EXTRA_KEY_PATTERNS = [
@@ -23,6 +24,63 @@ const EXTRA_KEY_PATTERNS = [
   ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/g],
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
 ];
+
+// --- vendor formats whose prefix is shared with ordinary words or hex ids: the body must also look random
+// [kind, regex, prefix length, minimum Shannon entropy of the body]
+const VENDOR_TOKENS = [
+  // AWS temporary (STS) access key id. No digit required: about 1 in 28 random ids has none.
+  ['AWS temporary access key', /(?<![A-Za-z0-9_])ASIA[A-Z0-9]{16}(?![A-Za-z0-9_])/g, 4, 2.5],
+  ['Databricks token', /(?<![A-Za-z0-9_])dapi[a-f0-9]{32}(?:-\d)?(?![A-Za-z0-9_])/g, 4, 3.0],
+  ['DigitalOcean token', /(?<![A-Za-z0-9_])dop_v1_[a-f0-9]{64,}(?![A-Za-z0-9_])/g, 7, 3.0],
+  ['PyPI token', /(?<![A-Za-z0-9_])pypi-[A-Za-z0-9_-]{85,}/g, 5, 4.5],
+];
+
+const VENDOR_PREFIXES = /ASIA|dapi|dop_v1_|pypi-/;
+
+// A body made of one short block repeated ("abcabcabc") is filler, not a key.
+function repeatedBlock(body) {
+  for (let p = 1; p <= 16; p++) {
+    if (body.length < 2 * p) break;
+    let same = true;
+    for (let i = p; i < body.length && same; i++) same = body[i] === body[i - p];
+    if (same) return true;
+  }
+  return false;
+}
+
+// --- key/value pairs (JSON, YAML, .env, ini, shell) whose KEY says the value is a password or Basic-auth credential:
+// "db_password": "...", DB_PASSWORD_B64=..., adminPassword: ..., basic_auth: <base64 of user:pass>.
+// Bounded quantifiers only, and a pair can start only at the start of a word, so this stays linear.
+const KV_RE = /(?<![\w-])["']?([A-Za-z][\w.-]{0,40})["']?\s{0,4}[:=]\s{0,4}(?:"([^"\n]{1,160})"|'([^'\n]{1,160})'|([^\s"'`,;{}[\]]{1,160}))/g;
+const PASSWORD_WORDS = new Set(['password', 'passwd', 'passphrase', 'pwd', 'pass']);
+// keys about a password that do not hold one: password_hint, password_min_length, password_reset_url ...
+const NOT_A_VALUE_WORDS = new Set(['hint', 'length', 'len', 'min', 'max', 'policy', 'reset', 'url', 'uri', 'link', 'path', 'file',
+  'label', 'field', 'prompt', 'placeholder', 'required', 'expiry', 'expires', 'expiration', 'age', 'changed', 'regex', 'pattern',
+  'rule', 'rules', 'strength', 'enabled', 'disabled', 'mode', 'type', 'format', 'id', 'env', 'var', 'name', 'key', 'command', 'cmd']);
+const BASIC_KEY = /^(?:basic[_ .-]?auth|auth(?:orization)?|http[_.-]?auth|proxy[_.-]?auth(?:orization)?)$/i;
+const BASIC_IN_TEXT = /\bBasic\s{1,4}([A-Za-z0-9+/]{8,200}={0,2})(?![A-Za-z0-9+/=])/g;
+const VALUE_IS_REFERENCE = /^(?:\$\{?|%\(|<|\{\{|\[)|^(?:null|none|nil|true|false|undefined|n\/a|tbd|todo|changeme|\*+|x+)$/i;
+
+const keyWords = (k) => k.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase().split(/[_.-]+/).filter(Boolean);
+
+function passwordShaped(v) {
+  if (v.length < 6 || v.length > 128 || VALUE_IS_REFERENCE.test(v)) return false;
+  if (/^(?:https?:|www\.|[/~$%{<])/i.test(v)) return false; // a URL or a path
+  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return false; // a host name
+  if (/^\d{6,}$/.test(v)) return true;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(v)).length;
+  return classes >= 2 && !/^[a-z]+(?:-[a-z]+)*[.,!?]?$/.test(v); // lower-case words are words
+}
+
+// base64 of "user:password" (printable, a colon, a password of 3+ characters)
+function basicCredential(v) {
+  if (!/^[A-Za-z0-9+/]{8,}={0,2}$/.test(v)) return null;
+  const d = Buffer.from(v, 'base64').toString('latin1');
+  return /^[\x21-\x7e]{1,64}:[\x21-\x7e]{3,128}$/.test(d) ? d : null;
+}
+
+// The vendor prefix in EXTRA_KEY_PATTERNS, so a placeholder body ("sk_live_000...") can be recognised.
+const EXTRA_PREFIX = /^(?:sk-ant-(?:api|admin)\d{2}-|sk-(?:proj|svcacct|admin)-|github_pat_|glpat-|[sr]k_(?:live|test)_|npm_|hf_|SG\.|GOCSPX-)/;
 
 const ENGINE_SUBTYPE_LABELS = {
   api_key: 'API key / token',
@@ -72,9 +130,22 @@ function maskValue(v) {
   return s.slice(0, 6) + '*'.repeat(Math.min(s.length - 8, 12)) + s.slice(-2);
 }
 
+// Strips quotes at the start and quotes, commas, semicolons and closing brackets at the end of a value. An index scan,
+// not /^["'`]+|["'`,;)\]}]+$/g: that alternation retries the trailing run from every position, which is quadratic on a
+// long run of quote or bracket characters (redteam/redos.mjs: 1.7 s at 50k characters).
+const LEAD_TRIM = new Set(['"', "'", '`']);
+const TRAIL_TRIM = new Set(['"', "'", '`', ',', ';', ')', ']', '}']);
+export function trimValue(v) {
+  let s = 0;
+  let e = v.length;
+  while (s < e && LEAD_TRIM.has(v[s])) s++;
+  while (e > s && TRAIL_TRIM.has(v[e - 1])) e--;
+  return v.slice(s, e);
+}
+
 function passwordLooksReal(rawValue, path) {
   const quoted = /^["'`]/.test(rawValue);
-  const v = rawValue.replace(/^["'`]+|["'`,;)\]}]+$/g, '');
+  const v = trimValue(rawValue);
   if (v.length < 6) return false;
   if (KNOWN_FAKE.test(v)) return false;
   if (quoted) return true; // a string literal
@@ -103,14 +174,55 @@ export function scanLine(line, path = '') {
   for (const [kind, re] of EXTRA_KEY_PATTERNS) {
     for (const m of line.matchAll(re)) {
       const value = m[1] ?? m[0];
+      if (isPlaceholderBody(value.replace(EXTRA_PREFIX, ''))) continue;
       const s = m.index + m[0].length - value.length;
       add('block', kind, s, s + value.length, value);
+    }
+  }
+
+  // Cheap prechecks first: most lines hold none of these prefixes, no "Basic" and no ":" or "=".
+  if (VENDOR_PREFIXES.test(line)) for (const [kind, re, prefix, minEntropy] of VENDOR_TOKENS) {
+    for (const m of line.matchAll(re)) {
+      const body = m[0].slice(prefix);
+      if (isPlaceholderBody(body) || repeatedBlock(body) || shannonEntropy(body) < minEntropy) continue;
+      add('block', kind, m.index, m.index + m[0].length, m[0]);
     }
   }
 
   const noisy = NOISY_FILE.test(path);
   // Minified / generated code: only trust the vendor-prefixed patterns.
   const minified = line.length > 400 && !/\s{2,}/.test(line.slice(0, 40));
+
+  if (!minified) {
+    if (line.includes('Basic')) for (const m of line.matchAll(BASIC_IN_TEXT)) {
+      const cred = basicCredential(m[1]);
+      if (!cred || KNOWN_FAKE.test(cred)) continue;
+      const s = m.index + m[0].length - m[1].length;
+      add('block', 'Basic auth password', s, s + m[1].length, m[1]);
+    }
+    if (line.includes(':') || line.includes('=')) for (const m of line.matchAll(KV_RE)) {
+      const key = m[1];
+      const quoted = m[2] ?? m[3];
+      const v = (quoted ?? m[4]).trim();
+      const s = m.index + m[0].length - (quoted !== undefined ? quoted.length + 1 : m[4].length) + (quoted ?? m[4]).indexOf(v);
+      if (BASIC_KEY.test(key)) {
+        const b = v.replace(/^Basic\s+/i, '');
+        const cred = basicCredential(b);
+        if (cred && !KNOWN_FAKE.test(cred)) add('block', 'Basic auth password', s + v.length - b.length, s + v.length, b);
+        continue;
+      }
+      const words = keyWords(key);
+      if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
+      if (!passwordShaped(v)) continue;
+      if (quoted === undefined) {
+        // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
+        const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
+        if (!envStyle && !passwordLooksReal(v, path)) continue;
+      }
+      add('block', 'Hardcoded password', s, s + v.length, v);
+    }
+  }
+
   for (const f of detectSecrets(line)) {
     const value = line.slice(f.start, f.end);
     const label = ENGINE_SUBTYPE_LABELS[f.subtype] || f.subtype;
@@ -118,11 +230,11 @@ export function scanLine(line, path = '') {
       // f.start points at the value; the regex stops at whitespace, so a quoted
       // value whose closing quote is missing is prose ('Possible password ...').
       if (minified) continue;
-      const bare = value.replace(/^["'`]+|["'`,;)\]}]+$/g, '');
+      const bare = trimValue(value);
       const q = value[0];
       if (/["'`]/.test(q) && !value.slice(1).includes(q)) continue;
       if (/^(password|passwd|pwd|secret|pass)$/i.test(bare)) continue; // a label, not a value
-      if (passwordLooksReal(value, path)) add('block', label, f.start, f.end, value.replace(/^["'`]+|["'`,;)\]}]+$/g, ''));
+      if (passwordLooksReal(value, path)) add('block', label, f.start, f.end, trimValue(value));
       continue;
     }
     if (f.confidence === 'high') {
