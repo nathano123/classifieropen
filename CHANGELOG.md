@@ -8,6 +8,8 @@
   on the same samples. The earlier table measured a different product.
 
 ### Fixed
+- `sk-` followed by letters only (a CSS class or a slug such as `sk-buttonprimary`) is no longer reported as an
+  API key. A bare `sk-` key now needs 20 or more characters mixing digits and letters, as real ones do.
 - Email addresses at the documentation domains (example.com, example.org, example.net, `.example`) are no longer
   reported: they can never reach a person.
 - A key named only `PASS`, and a value that is a label ("Hardcoded password"), are no longer reported as passwords.

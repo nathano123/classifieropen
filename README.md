@@ -92,17 +92,17 @@ Measured on this package, on a synthetic corpus anyone can regenerate (`node red
 gitleaks 8.30.1 run on the same samples for comparison. Synthetic values test whether a format is covered, not
 real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| | redoubt-cli 0.1.0 | gitleaks 8.30.1 |
+| | redoubt-cli (main) | gitleaks 8.30.1 |
 |---|---|---|
 | Found: the 24 secret formats redoubt-cli has rules for | 99.9% | 87.2% |
 | Found: email addresses | 100% | 0% (not in its scope) |
 | Found: 2 formats with no redoubt-cli rule (Twilio, Azure) | 28.0% | 96.8% |
-| False alarms on 17 kinds of look-alikes (hashes, ids, placeholders) | 17.9% | 0.0% |
+| False alarms on 17 kinds of look-alikes (hashes, ids, placeholders) | 12.0% | 0.0% |
 | Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms | not measured |
 
 **The trade-off is deliberate.** redoubt-cli reports any random-looking string as "Possible secret", so a key in a
-format it has no rule for is still seen. That category causes most of its false alarms: without it, they drop to
-5.9%, all from one rule that is too loose (`sk-` followed by letters) and is listed for a fix. gitleaks covers many
+format it has no rule for is still seen. That category causes all of its false alarms on this corpus: without it,
+they drop to 0%. gitleaks covers many
 more vendor formats and is the better choice when a false alarm costs you a failed build. redoubt-cli only reports,
 so it leans the other way.
 
