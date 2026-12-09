@@ -34,6 +34,11 @@ Anyone, including an AI agent, who wants to get a value past the check can.
   private key headers, connection strings, tokens and email addresses are still found; hardcoded passwords and
   random-looking strings are not.
 - **Passwords** are found only next to words like `password =` or `secret:`.
+- **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): any random-looking string is reported as "Possible
+  secret", on purpose, so ids, hashes and base64 blobs outside lockfiles are reported too. `sk-` followed by 10 or more
+  letters (a CSS class or a slug) is reported as an API key: the rule for old-style OpenAI keys is too loose.
+- **Formats with no rule** (Twilio and Azure keys, among others) are found only when they look random enough to be a
+  "Possible secret": about half of the Azure keys and almost none of the Twilio keys in the benchmark.
 - **Documented example values** (containing `EXAMPLE`, `changeme`, `placeholder`, `${...}` and similar) are ignored.
 - **Not read:** binary files, PDFs, Office documents, images, archives, files over 20 MB. `scan` says how many files it
   did not scan.

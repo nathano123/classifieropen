@@ -1,0 +1,16 @@
+// The benchmark in docs/BENCHMARKS.md runs from the repository, and its corpus behaves as documented.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BENCH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'redteam', 'bench.mjs');
+
+test('bench.mjs runs and reports both columns for redoubt-cli', () => {
+  const r = spawnSync(process.execPath, [BENCH, '--n', '5'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^\| Found: secret formats redoubt-cli has rules for \(24 formats\) \| [\d.]+% \| [\d.]+% \|$/m);
+  assert.match(r.stdout, /^\| Found: email addresses \| 100\.0% \| 100\.0% \|$/m);
+  assert.match(r.stdout, /^\| UUID \| 0\.0% \| 0\.0% \|$/m);
+});
