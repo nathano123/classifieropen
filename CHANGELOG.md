@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-09)
 
 ### Documentation
 - The README now leads with what the tool does for a coding agent, and installing it in Claude Code comes first.
