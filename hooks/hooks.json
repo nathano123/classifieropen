@@ -1,0 +1,11 @@
+{
+  "description": "Redoubt Open: one line when a prompt or tool call holds a secret or an email address. Observes only.",
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/cli/bin.js\" hook", "timeout": 10 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/cli/bin.js\" hook", "timeout": 10 }] }
+    ]
+  }
+}

@@ -35,6 +35,6 @@ Provenance can only be made by a CI run with OIDC, not from a laptop. `.github/w
 
 ## GitHub settings
 - [ ] Topics (paste one by one, or as a list):
-      `dlp data-loss-prevention pii secrets-detection claude-code mcp llm-security agent-security privacy local-first`
+      `secret-detection secret-scanning claude-code claude-code-plugin ai-agents agent-security git-hooks redos red-team security-tools`
 - [ ] Social preview image (1280 x 640): **still needed**, Settings, General, Social preview.
 - [ ] Settings, Code security: turn on **Private vulnerability reporting** (`SECURITY.md` relies on it).

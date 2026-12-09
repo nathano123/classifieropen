@@ -41,6 +41,28 @@ Redoubt: 2 sensitive items in this call (API key, Email address)
 [![npm](https://img.shields.io/npm/v/redoubt-cli)](https://www.npmjs.com/package/redoubt-cli)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+## Install as a Claude Code plugin
+
+The plugin adds the same observational hook as `init`, for every project, plus a skill Claude uses when you ask
+whether code or a diff is safe to push. Nothing is copied into your project and nothing leaves your machine.
+
+```
+/plugin marketplace add nathano123/classifieropen
+/plugin install redoubt@redoubt
+```
+
+From a shell: `claude plugin marketplace add nathano123/classifieropen && claude plugin install redoubt@redoubt`.
+On Claude Code 2.1.275 or later, `/plugin install redoubt --marketplace nathano123/classifieropen` does both in one
+step.
+
+- **Hook** (UserPromptSubmit and PreToolUse): one line when a prompt or tool call holds a secret or an email address.
+  It never blocks, never adds anything to Claude's context and fails open.
+- **Skill** `/redoubt:redoubt-scan [path...]`: Claude runs `scan` on the project, some files, the staged diff or the
+  unpushed commits, and reports the location and category, never the value. Claude also uses it on its own before it
+  commits or pushes for you.
+
+Use the plugin or `init`, not both: with both, you see each line twice. Needs Node 18+ on the PATH.
+
 ## In your team
 
 GitHub Action, on pull requests. It annotates file and line, writes a run summary, and never fails the build:
@@ -83,8 +105,7 @@ It never prints a value, and it never blocks, redacts or changes anything.
 
 The full Redoubt product classifies in depth, blocks and redacts.
 
-**Full product: contact and waitlist link coming with the launch.**
-<!-- TODO before publishing: replace the line above with the real waitlist / contact link. -->
+**Full product:** ask in [GitHub Issues](https://github.com/nathano123/classifieropen/issues).
 
 ## What it looks for
 

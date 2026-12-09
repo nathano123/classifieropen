@@ -50,6 +50,8 @@ if (!isMainThread) {
   const corpus = makeCanaries(2).map(sentenceFor);
   corpus.push('Hi Ana, call +44 20 7946 0958, IBAN GB82 WEST 1234 5698 7654 32, born 3 March 1981, https://x.example.com/a?b=c');
   corpus.push('password: hunter2\nDATABASE_URL=postgres://app:s3cret@db.internal:5432/app\n{"token": "eyJhbGciOiJIUzI1NiJ9.e30.abc"}'); // push-guard:allow (made-up corpus line)
+  // Rules behind a cheap substring precheck run only when the prefix is there: name every prefix, so each is recorded.
+  corpus.push('prefixes, no key: ASIA dapi dop_v1_ pypi- Authorization: Basic abc');
   corpus.push('שלום Ｔｅｓｔ ٠١٢ á \u200b 😀 <p>html</p> `code` | a | b |');
   for (const t of corpus) await A.detect(t);
   RegExp.prototype.exec = orig;

@@ -2,7 +2,7 @@
   "name": "redoubt-cli",
   "version": "0.1.0",
   "description": "See what your coding agent is about to leak, before it leaves your machine. Local presence scan for secrets and email addresses, and an observational Claude Code hook.",
-  "keywords": ["dlp", "data-loss-prevention", "pii", "secrets-detection", "claude-code", "mcp", "llm-security", "agent-security", "privacy", "local-first"],
+  "keywords": ["secret-detection", "secrets-detection", "claude-code", "claude-code-plugin", "ai-agents", "agent-security", "llm-security", "dlp", "privacy", "local-first"],
   "license": "MIT",
   "type": "module",
   "bin": {

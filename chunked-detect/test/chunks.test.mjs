@@ -78,7 +78,7 @@ test('cut points are the same as before the search was bounded', () => {
 });
 
 test('a 10 MB single line is cut in under 1 s', () => {
-  const text = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo'.repeat(300000).slice(0, 10e6); // no newline, no space
+  const text = 'abcdefgh'.repeat(1250000); // 10 MB, no newline, no space
   const t = performance.now();
   let n = 0, covered = 0;
   for (const [off, piece] of chunks(text, 4000, 400)) { n++; covered = off + piece.length; }
