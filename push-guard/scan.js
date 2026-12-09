@@ -20,6 +20,8 @@ const EXTRA_KEY_PATTERNS = [
   ['Hugging Face token', /\bhf_[A-Za-z0-9]{34,}\b/g],
   ['SendGrid key', /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{30,}/g],
   ['Google OAuth secret', /\bGOCSPX-[A-Za-z0-9_-]{20,}/g],
+  ['Twilio API key', /\bSK[0-9a-f]{32}\b/g],
+  ['Azure storage key', /\bAccountKey=([A-Za-z0-9+/]{86}==)/g],
   // Files and diffs are read line by line, so a key block is recognised by its first line.
   ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/g],
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
@@ -63,6 +65,14 @@ const VALUE_IS_REFERENCE = /^(?:\$\{?|%\(|<|\{\{|\[)|^(?:null|none|nil|true|fals
 
 const keyWords = (k) => k.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase().split(/[_.-]+/).filter(Boolean);
 
+// A label for a password field, not a password: "Hardcoded password", "Enter your password", "Your password here".
+// A passphrase that merely contains the word ("my password is correcthorse...") is not a label.
+const LABEL_START = /^(?:enter|confirm|type|your|new|current|old|wrong|invalid|incorrect|forgot|forgotten|reset|change|show|hide|repeat|re-?enter)\b/i;
+function isPasswordLabel(v) {
+  if (!/^[A-Za-z][A-Za-z' ]*[A-Za-z][:.…]*$/.test(v) || !/\s/.test(v) || v.split(/\s+/).length > 6) return false;
+  return LABEL_START.test(v) || /\b(?:pass(?:word|wd|phrase)?|pwd)(?:\s+here)?[:.…]*$/i.test(v);
+}
+
 function passwordShaped(v) {
   if (v.length < 6 || v.length > 128 || VALUE_IS_REFERENCE.test(v)) return false;
   if (/^(?:https?:|www\.|[/~$%{<])/i.test(v)) return false; // a URL or a path
@@ -80,7 +90,7 @@ function basicCredential(v) {
 }
 
 // The vendor prefix in EXTRA_KEY_PATTERNS, so a placeholder body ("sk_live_000...") can be recognised.
-const EXTRA_PREFIX = /^(?:sk-ant-(?:api|admin)\d{2}-|sk-(?:proj|svcacct|admin)-|github_pat_|glpat-|[sr]k_(?:live|test)_|npm_|hf_|SG\.|GOCSPX-)/;
+const EXTRA_PREFIX = /^(?:sk-ant-(?:api|admin)\d{2}-|sk-(?:proj|svcacct|admin)-|github_pat_|glpat-|[sr]k_(?:live|test)_|npm_|hf_|SG\.|GOCSPX-|SK)/;
 
 const ENGINE_SUBTYPE_LABELS = {
   api_key: 'API key / token',
@@ -213,9 +223,10 @@ export function scanLine(line, path = '') {
       }
       const words = keyWords(key);
       if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
-      if (words.length === 1 && words[0] === 'pass') continue; // a bare PASS is a test result ("PASS": "FAIL") more often than a key
+      // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
+      if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
       if (!passwordShaped(v)) continue;
-      if (/\s/.test(v) && /pass(?:word|wd|phrase)?\b|pwd/i.test(v)) continue; // a label or prose ("Hardcoded password")
+      if (isPasswordLabel(v)) continue;
       if (quoted === undefined) {
         // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
         const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
@@ -225,8 +236,12 @@ export function scanLine(line, path = '') {
     }
   }
 
+  // Subresource-integrity hashes (sha512-<base64>, in package-lock.json, yarn.lock and <script integrity=...>) are
+  // public digests, not secrets: no "Possible secret" inside one.
+  const sri = line.includes('sha') ? [...line.matchAll(/\bsha(?:256|384|512)-[A-Za-z0-9+/]{40,88}={0,2}/g)].map((m) => [m.index, m.index + m[0].length]) : [];
   for (const f of detectSecrets(line)) {
     const value = line.slice(f.start, f.end);
+    if (f.confidence !== 'high' && sri.some(([a, b]) => f.start < b && f.end > a)) continue;
     const label = ENGINE_SUBTYPE_LABELS[f.subtype] || f.subtype;
     if (f.subtype === 'password') {
       // f.start points at the value; the regex stops at whitespace, so a quoted

@@ -33,11 +33,20 @@ Anyone, including an AI agent, who wants to get a value past the check can.
 - **Long lines** (over 400 characters, for example minified code or a long one-line prompt): keys with a known prefix,
   private key headers, connection strings, tokens and email addresses are still found; hardcoded passwords and
   random-looking strings are not.
-- **Passwords** are found only next to words like `password =` or `secret:`.
+- **Passwords** are found only next to words like `password =` or `secret:`. Two choices made against false alarms
+  can miss one:
+  - A value of two to six plain words that reads as a field label is skipped: it ends in "password" ("Hardcoded
+    password", "Your password here") or starts with a word like "Enter", "Confirm", "Your" or "Wrong". A passphrase
+    that is written like a label ("Enter the dragon") is missed.
+  - A key named only `PASS` counts only in a `PASS=value` assignment at the start of a line (.env, shell), not in
+    `"PASS": "…"`, which is usually a test result. `DB_PASS`, `SMTP_PASS` and the like always count.
+- **Bare `sk-` keys** need 20 or more characters mixing digits and letters, or, with no digit, 32 or more characters
+  of which a quarter to three quarters are upper case. A letters-only key with almost no upper case is missed.
 - **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): any random-looking string is reported as "Possible
-  secret", on purpose, so ids, hashes and base64 blobs outside lockfiles are reported too.
-- **Formats with no rule** (Twilio and Azure keys, among others) are found only when they look random enough to be a
-  "Possible secret": about half of the Azure keys and almost none of the Twilio keys in the benchmark.
+  secret", on purpose, so mixed-case ids and base64 blobs are reported too (about 98% of 32-character mixed-case ids
+  and half of 48-character base64 blobs in the benchmark). Integrity hashes (`sha512-…`) are not.
+- **Formats with no rule** (many vendors that gitleaks covers) are found only when they look random enough to be a
+  "Possible secret".
 - **Documented example values** (containing `EXAMPLE`, `changeme`, `placeholder`, `${...}` and similar) are ignored.
 - **Not read:** binary files, PDFs, Office documents, images, archives, files over 20 MB. `scan` says how many files it
   did not scan.

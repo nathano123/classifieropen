@@ -1,6 +1,6 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` 0.1.1, and can be reproduced from this repository.
+Everything on this page measures **this package**, `redoubt-cli` as on `main` (to ship as 0.1.2), and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 
 ```bash
@@ -30,10 +30,9 @@ Measured 2026-12-09, Node 22, macOS.
 
 | | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| Found: secret formats redoubt-cli has rules for (24 formats) | 99.9% | 95.7% | 87.2% |
+| Found: secret formats redoubt-cli has rules for (26 formats) | 99.9% | 96.0% | 87.9% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
-| Found: formats without a redoubt-cli rule (2) | 28.0% | 0.0% | 96.8% |
-| False alarms on look-alikes (17 kinds) | 12.0% | 0.0% | 0.0% |
+| False alarms on look-alikes (17 kinds) | 8.7% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -64,17 +63,17 @@ Measured 2026-12-09, Node 22, macOS.
 | Password key in config | 100.0% | 100.0% | 0.0% |
 | Generic secret (named) | 98.8% | 0.0% | 99.8% |
 | Email address | 100.0% | 100.0% | 0.0% |
-| Twilio API key (no rule) | 1.0% | 0.0% | 100.0% |
-| Azure storage key (no rule) | 55.0% | 0.0% | 93.5% |
+| Twilio API key | 100.0% | 100.0% | 100.0% |
+| Azure storage key | 100.0% | 100.0% | 93.5% |
 
 ## Found, per context (formats redoubt-cli has rules for)
 
 | Context | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| bare | 100.0% | 95.9% | 83.6% |
-| sentence | 100.0% | 95.7% | 83.7% |
-| json | 99.8% | 95.9% | 83.7% |
-| env | 100.0% | 95.8% | 83.8% |
+| bare | 100.0% | 96.2% | 84.6% |
+| sentence | 100.0% | 96.0% | 84.5% |
+| json | 99.8% | 96.2% | 84.7% |
+| env | 100.0% | 96.1% | 84.9% |
 
 ## False alarms, per look-alike
 
@@ -84,7 +83,7 @@ Measured 2026-12-09, Node 22, macOS.
 | git commit SHA | 0.0% | 0.0% | 0.0% |
 | SHA-256 digest | 0.0% | 0.0% | 0.0% |
 | docker image digest | 0.0% | 0.0% | 0.0% |
-| npm integrity hash | 55.5% | 0.0% | 0.0% |
+| npm integrity hash | 0.0% | 0.0% | 0.0% |
 | semver | 0.0% | 0.0% | 0.0% |
 | AWS ARN | 0.0% | 0.0% | 0.0% |
 | URL with an id | 0.0% | 0.0% | 0.0% |
@@ -100,10 +99,11 @@ Measured 2026-12-09, Node 22, macOS.
 
 ### What the gaps mean
 
-- **npm integrity hashes, base64 blobs, 32-character ids.** These are reported as "Possible secret", by design (see
-  above). Lockfiles are skipped by name; the same hashes elsewhere are not.
-- **Twilio and Azure keys.** There is no rule for them in this package. The "Possible secret" category catches about
-  half of the Azure keys and almost none of the Twilio keys.
+- **Base64 blobs and 32-character mixed-case ids.** These are reported as "Possible secret", by design (see above):
+  a random-looking string with no vendor prefix cannot be told apart from an unknown key. This is the noise you will
+  see most. Integrity hashes (`sha512-…`) are recognised and not reported.
+- **Formats with no rule.** Every format in this corpus now has a rule. Formats outside it (many vendors gitleaks
+  covers) are found only when they look random enough to be a "Possible secret".
 - **Passwords, Postgres URLs with a password, email addresses.** gitleaks has no rule for them in its default
   configuration, which is why it shows 0% there.
 

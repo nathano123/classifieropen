@@ -11,6 +11,14 @@ const PASSWORD_CONTEXT_RE = /(?:password|pwd|passwd|secret)\s*[:=]\s*(\S+)/gi;
 const CREDENTIAL_CONNECTION_STRING_RE =
   /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|jdbc:[a-z]+):\/\/[^:\s/@]+:[^@\s/]+@[^\s'"]+/gi;
 
+// Real bare sk- keys mix digits and letters; a letters-only one is still a key when it is long and random-cased
+// (about half upper case), unlike a CamelCase class name (sk-ProductCardTitleLarge).
+function bareSkKey(body) {
+  if (/\d/.test(body)) return /[A-Za-z].*[A-Za-z]/.test(body);
+  const upper = (body.match(/[A-Z]/g) || []).length / body.length;
+  return body.length >= 32 && upper >= 0.25 && upper <= 0.75;
+}
+
 function vendorApiKeyMatches(text) {
   const out = [];
   for (const m of allMatches(/\bAKIA[0-9A-Z]{16}\b/g, text)) out.push(m);
@@ -19,7 +27,7 @@ function vendorApiKeyMatches(text) {
   for (const m of allMatches(/\bsk-(?:live|test)-[0-9A-Za-z]{4,}\b/g, text)) out.push(m);
   // Bare sk- keys (old OpenAI: 48 random characters; DeepSeek and others: 32 hex) are long and mix digits with letters.
   // A CSS class or slug (sk-buttonprimary) is neither.
-  for (const m of allMatches(/\bsk-[0-9A-Za-z]{20,}\b/g, text)) if (/\d/.test(m.match) && /[A-Za-z].*[A-Za-z]/.test(m.match.slice(3))) out.push(m);
+  for (const m of allMatches(/\bsk-[0-9A-Za-z]{20,}\b/g, text)) if (bareSkKey(m.match.slice(3))) out.push(m);
   for (const m of allMatches(/\bgh[pousr]_[0-9A-Za-z]{30,}\b/g, text)) out.push(m);
   for (const m of allMatches(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, text)) out.push(m);
   return out.filter((m) => !isPlaceholderKey(m.match));

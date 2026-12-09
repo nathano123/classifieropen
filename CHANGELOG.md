@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A passphrase that happens to contain the word "password" is found again. Only values that
+  read as a field label ("Enter your password", "Hardcoded password") are skipped.
+- `PASS=…` at the start of a line (.env, shell) is reported as a password. `"PASS": "FAIL"` still is not.
+- A bare `sk-` key with no digits is found when it is long and random-cased; CamelCase class names are not.
+- Integrity hashes (`sha512-…` in lockfiles, `package.json` copies and `<script integrity>`) are no longer reported as
+  "Possible secret".
+
+### Added
+- Rules for Twilio API keys (`SK` + 32 hex) and Azure storage account keys (`AccountKey=…`).
+
 ## 0.1.1 (2026-12-09)
 
 ### Documentation
