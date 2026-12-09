@@ -213,7 +213,9 @@ export function scanLine(line, path = '') {
       }
       const words = keyWords(key);
       if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
+      if (words.length === 1 && words[0] === 'pass') continue; // a bare PASS is a test result ("PASS": "FAIL") more often than a key
       if (!passwordShaped(v)) continue;
+      if (/\s/.test(v) && /pass(?:word|wd|phrase)?\b|pwd/i.test(v)) continue; // a label or prose ("Hardcoded password")
       if (quoted === undefined) {
         // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
         const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));

@@ -50,7 +50,7 @@ export function makeCanaries(n = 1) {
     const user = (first + '.' + last).toLowerCase();
     const add = (type, value, highRisk = false) => out.push({ id: `CNY-${type}-${i}`, type, value, highRisk });
     add('name', `${first} ${last}`);
-    add('email', `${user}@example.com`);
+    add('email', `${user}@mail-corp.test`); // .test, not example.com: documentation domains are not reported
     add('phone', `+1 415 ${200 + Math.floor(rnd() * 700)} ${pick(DIG, 4)}`);
     add('ssn', ssn(), true);
     add('card', groups4(luhnComplete('4', 16)), true);

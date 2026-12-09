@@ -10,7 +10,9 @@ const OVERLAP = 400; // pieces overlap, so a value on a cut is still seen whole
 
 // Every quantifier is bounded and a match can only start at the start of a run, so this stays linear on hostile input.
 const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}(?![A-Za-z0-9])/g;
-const NOT_A_PERSON = /^(git|no-?reply|do-?not-?reply)@|@[^@]*\.(png|jpe?g|gif|svg|webp|css|js)$|@users\.noreply\./i;
+// Not a person: git remotes, no-reply senders, retina image names, and the domains reserved for documentation
+// (example.com, example.org, example.net and the .example TLD, RFC 2606), which can never reach anyone.
+const NOT_A_PERSON = /^(git|no-?reply|do-?not-?reply)@|@[^@]*\.(png|jpe?g|gif|svg|webp|css|js)$|@users\.noreply\.|@(?:[A-Za-z0-9-]+\.)*example(?:\.(?:com|org|net))?$/i;
 
 const MARKER_ALL = new RegExp(ALLOW_MARKER.source, 'gi');
 
