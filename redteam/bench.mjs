@@ -73,6 +73,8 @@ const CONTEXTS = {
 const uuid = () => [8, 4, 4, 4, 12].map((n) => pick(HEX, n)).join('-');
 const NEGATIVES = [
   ['UUID', uuid],
+  ['Twilio account SID', () => `TWILIO_ACCOUNT_SID=AC${pick(HEX, 32)}`],
+  ['CamelCase class sk-…', () => `class="sk-${['This', 'Is', 'A', 'Very', 'Long', 'Card', 'Title', 'Main', 'Nav', 'Item', 'Box', 'Row'].sort(() => pick(HEX, 1) < '8' ? -1 : 1).join('')}"`],
   ['git commit SHA', () => `commit ${pick(HEX, 40)}`],
   ['SHA-256 digest', () => `sha256:${pick(HEX, 64)}`],
   ['docker image digest', () => `image@sha256:${pick(HEX, 64)}`],

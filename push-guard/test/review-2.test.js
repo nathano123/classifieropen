@@ -58,3 +58,26 @@ test('Twilio API keys and Azure storage keys are found', () => {
   const conn = `DefaultEndpointsProtocol=https;AccountName=acme;AccountKey=${rnd(UP + LOW + '0123456789+/', 86)}==;EndpointSuffix=core.windows.net`;
   assert.deepEqual(kinds(conn, 'appsettings.json'), ['Azure storage key']);
 });
+
+// Stress review of the branch.
+test('CamelCase made of short words is not an sk- key either', () => {
+  for (const cls of ['ThisIsAVeryLongCamelCaseClassName', 'IAmATeapotHandlerForTheRequestNow', 'MyHTTPServerConfigurationIsReady']) {
+    assert.deepEqual(cats(`<div class="${['sk', cls].join('-')}">`, 'a.html'), [], cls);
+  }
+});
+
+test('only an exact-length digest after sha512- is skipped: a padded blob is still a possible secret', () => {
+  let tok;
+  do tok = rnd(UP + LOW + '0123456789', 60); while (!/\d.*\d/.test(tok) || !/[a-z]/.test(tok) || !/[A-Z]/.test(tok));
+  assert.deepEqual(cats(`"integrity": "sha512-${tok}"`, 'deps.json'), ['Possible secret']);
+});
+
+test('a Twilio account SID is an identifier, not a secret; the key next to it still is', () => {
+  for (let i = 0; i < 50; i++) assert.deepEqual(cats(`TWILIO_ACCOUNT_SID=AC${rnd(HEX, 32)}`), []);
+  const sid = `AC${rnd(HEX, 32)}`;
+  assert.deepEqual(cats(`TWILIO_ACCOUNT_SID=${sid} TWILIO_KEY=${['S', 'K'].join('')}${rnd(HEX, 32)}`), ['API key']);
+});
+
+test('AccountKey with spaces around = is found', () => {
+  assert.deepEqual(kinds(`AccountKey = ${rnd(UP + LOW + '0123456789+/', 86)}==`, 'settings.ini'), ['Azure storage key']);
+});

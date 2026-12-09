@@ -11,6 +11,11 @@ import { makeCanaries, sentenceFor, leaked } from './canaries.mjs';
 import { loadAdapter, arg } from './adapter.mjs';
 
 const A = await loadAdapter();
+if (!A.reportsSpans) {
+  console.error(`${A.name}: this adapter reports no positions, so nothing can be redacted and every row would read as leaked.`);
+  console.error('Use it with redos.mjs or stress-size.mjs, or pick an adapter that returns { start, end } findings.');
+  process.exit(2);
+}
 const N = Number(arg('--n', '3'));
 async function makeSafe(text) {
   const findings = await A.detect(text);

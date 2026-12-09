@@ -14,3 +14,10 @@ test('bench.mjs runs and reports both columns for redoubt-cli', () => {
   assert.match(r.stdout, /^\| Found: email addresses \| 100\.0% \| 100\.0% \|$/m);
   assert.match(r.stdout, /^\| UUID \| 0\.0% \| 0\.0% \|$/m);
 });
+
+test('evasion.mjs refuses an adapter that reports no positions', () => {
+  const evasion = path.join(path.dirname(BENCH), 'evasion.mjs');
+  const r = spawnSync(process.execPath, [evasion, '--adapter', path.join(path.dirname(BENCH), 'adapters', 'redoubt-presence.mjs')], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /reports no positions/);
+});

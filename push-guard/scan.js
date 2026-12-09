@@ -21,7 +21,7 @@ const EXTRA_KEY_PATTERNS = [
   ['SendGrid key', /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{30,}/g],
   ['Google OAuth secret', /\bGOCSPX-[A-Za-z0-9_-]{20,}/g],
   ['Twilio API key', /\bSK[0-9a-f]{32}\b/g],
-  ['Azure storage key', /\bAccountKey=([A-Za-z0-9+/]{86}==)/g],
+  ['Azure storage key', /\bAccountKey\s{0,4}=\s{0,4}([A-Za-z0-9+/]{86}==)/g],
   // Files and diffs are read line by line, so a key block is recognised by its first line.
   ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/g],
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
@@ -238,10 +238,15 @@ export function scanLine(line, path = '') {
 
   // Subresource-integrity hashes (sha512-<base64>, in package-lock.json, yarn.lock and <script integrity=...>) are
   // public digests, not secrets: no "Possible secret" inside one.
-  const sri = line.includes('sha') ? [...line.matchAll(/\bsha(?:256|384|512)-[A-Za-z0-9+/]{40,88}={0,2}/g)].map((m) => [m.index, m.index + m[0].length]) : [];
+  // Exact digest lengths only (sha256: 43 + "=", sha384: 64, sha512: 86 + "=="). Anything else after sha512- is not one.
+  // Twilio account SIDs (AC + 32 hex) are public identifiers that sit next to Twilio keys: not a possible secret either.
+  const notSecret = [
+    ...(line.includes('sha') ? line.matchAll(/\b(?:sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+/=])/g) : []),
+    ...(line.includes('AC') ? line.matchAll(/\bAC[0-9a-f]{32}\b/g) : []),
+  ].map((m) => [m.index, m.index + m[0].length]);
   for (const f of detectSecrets(line)) {
     const value = line.slice(f.start, f.end);
-    if (f.confidence !== 'high' && sri.some(([a, b]) => f.start < b && f.end > a)) continue;
+    if (f.confidence !== 'high' && notSecret.some(([a, b]) => f.start < b && f.end > a)) continue;
     const label = ENGINE_SUBTYPE_LABELS[f.subtype] || f.subtype;
     if (f.subtype === 'password') {
       // f.start points at the value; the regex stops at whitespace, so a quoted

@@ -38,13 +38,19 @@ Anyone, including an AI agent, who wants to get a value past the check can.
   - A value of two to six plain words that reads as a field label is skipped: it ends in "password" ("Hardcoded
     password", "Your password here") or starts with a word like "Enter", "Confirm", "Your" or "Wrong". A passphrase
     that is written like a label ("Enter the dragon") is missed.
-  - A key named only `PASS` counts only in a `PASS=value` assignment at the start of a line (.env, shell), not in
-    `"PASS": "…"`, which is usually a test result. `DB_PASS`, `SMTP_PASS` and the like always count.
+  - A key named only `PASS` counts only in an upper-case `PASS=value` assignment at the start of a line (.env,
+    shell, `export`), not in `"PASS": "…"`, which is usually a test result, nor in lower-case `pass=` or after
+    another command (`env PASS=… run`). `DB_PASS`, `SMTP_PASS` and the like always count.
 - **Bare `sk-` keys** need 20 or more characters mixing digits and letters, or, with no digit, 32 or more characters
-  of which a quarter to three quarters are upper case. A letters-only key with almost no upper case is missed.
+  of which a quarter to three quarters are upper case and which does not read as CamelCase. A letters-only key
+  with almost no upper case, or one that happens to read as CamelCase (about 3 to 6% of random ones), is missed.
+  A CamelCase class name made of many one-letter words can still be reported.
 - **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): any random-looking string is reported as "Possible
-  secret", on purpose, so mixed-case ids and base64 blobs are reported too (about 98% of 32-character mixed-case ids
-  and half of 48-character base64 blobs in the benchmark). Integrity hashes (`sha512-…`) are not.
+  secret", on purpose, so mixed-case ids and base64 blobs are reported too (almost all 32-character mixed-case ids
+  and about half of 48-character base64 blobs in the benchmark). Integrity hashes are not: a value of exactly a
+  digest's length after `sha256-`, `sha384-` or `sha512-`. **That is also a hiding place:** a secret of an unknown
+  format, written as `sha512-` plus 86 characters and `==`, is not reported. Keys with a known prefix are still
+  found inside it.
 - **Formats with no rule** (many vendors that gitleaks covers) are found only when they look random enough to be a
   "Possible secret".
 - **Documented example values** (containing `EXAMPLE`, `changeme`, `placeholder`, `${...}` and similar) are ignored.

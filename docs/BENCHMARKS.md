@@ -32,7 +32,7 @@ Measured 2026-12-09, Node 22, macOS.
 |---|---|---|---|
 | Found: secret formats redoubt-cli has rules for (26 formats) | 99.9% | 96.0% | 87.9% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
-| False alarms on look-alikes (17 kinds) | 8.7% | 0.0% | 0.0% |
+| False alarms on look-alikes (19 kinds) | 7.8% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -80,6 +80,8 @@ Measured 2026-12-09, Node 22, macOS.
 | Look-alike | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
 | UUID | 0.0% | 0.0% | 0.0% |
+| Twilio account SID | 0.0% | 0.0% | 0.0% |
+| CamelCase class sk-… | 0.0% | 0.0% | 0.0% |
 | git commit SHA | 0.0% | 0.0% | 0.0% |
 | SHA-256 digest | 0.0% | 0.0% | 0.0% |
 | docker image digest | 0.0% | 0.0% | 0.0% |
@@ -94,8 +96,8 @@ Measured 2026-12-09, Node 22, macOS.
 | documentation email | 0.0% | 0.0% | 0.0% |
 | placeholder key | 0.0% | 0.0% | 0.0% |
 | CSS class sk-… | 0.0% | 0.0% | 0.0% |
-| base64 blob (48 chars) | 50.0% | 0.0% | 0.0% |
-| mixed-case id (32 chars) | 98.0% | 0.0% | 0.0% |
+| base64 blob (48 chars) | 48.0% | 0.0% | 0.0% |
+| mixed-case id (32 chars) | 99.5% | 0.0% | 0.0% |
 
 ### What the gaps mean
 
