@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not yet released)
+## 0.1.0 (2026-12-09)
 
 First release of `redoubt-cli`, the free, visibility-only tier of Redoubt.
 

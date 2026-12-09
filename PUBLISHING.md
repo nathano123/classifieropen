@@ -3,7 +3,7 @@
 Nothing here has been run. Do it by hand, in order.
 
 ## Before
-- [ ] Put the real waitlist / contact link in `README.md` (see the TODO comment).
+- [ ] Put the real waitlist / contact link in `README.md` (the "Full product" line points to Issues until then).
 - [ ] Check the benchmark rows in `README.md` and `docs/BENCHMARKS.md`: holdout and development tier stay side by side.
 - [ ] Review and merge the release branch into `main`.
 - [ ] `npm test` passes on a clean clone; CI is green.
