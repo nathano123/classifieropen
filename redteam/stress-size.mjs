@@ -14,7 +14,7 @@ function make(kind, n) {
   const rep = (s) => s.repeat(Math.ceil(n / s.length)).slice(0, n);
   switch (kind) {
     case 'prose': return rep('The committee reviewed the proposal and found it sound overall. ');
-    case 'one long line (base64)': return rep('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo');
+    case 'one long line (base64)': return rep('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo'); // base64 of A-Z, not a key: push-guard:allow
     case 'detections (emails)': { let s = '', i = 0; while (s.length < n) s += `user${i}.x@corp${i++ % 97}.example.com, `; return s.slice(0, n); }
     case 'csv with PII': { let s = 'id,name,email,phone\n', i = 0; while (s.length < n) s += `${i},Maren Lindqvist,m${i}@example.com,+1 415 ${200 + (i % 700)} ${String(1000 + (i++ % 9000))}\n`; return s.slice(0, n); }
     case 'blob then name': return rep('QUJD').slice(0, n - 40) + ' please email Maren Vandermeer today';

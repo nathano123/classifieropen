@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Email addresses at the documentation domains (example.com, example.org, example.net, `.example`) are no longer
+  reported: they can never reach a person.
+- A key named only `PASS`, and a value that is a label ("Hardcoded password"), are no longer reported as passwords.
+- `push-guard install` checks the hooks folder first. When `core.hooksPath` is not a folder, or points outside the
+  repository where other repositories may share it, it says so and changes nothing (`--force` to install there
+  anyway). Before, it failed with `EEXIST` after copying the program, or wrote to the shared folder without saying so.
+- The repository scans clean with its own rules, and a test keeps it that way.
+
 ## 0.1.0 (2026-12-09)
 
 First release of `redoubt-cli`, the free, visibility-only tier of Redoubt.

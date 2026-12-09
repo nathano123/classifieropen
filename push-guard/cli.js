@@ -324,18 +324,46 @@ function guardHooks(args) {
   return args.includes('--push-only') ? [['pre-push', 'pre-push']] : [['pre-push', 'pre-push'], ['pre-commit', 'pre-commit']];
 }
 
+// Where a per-repo install would write, and whether that is safe. git puts hooks wherever core.hooksPath says, which
+// can be a folder shared by every repository (a global or team setting) or not a folder at all (/dev/null turns hooks
+// off). -> { dir } or { problem }
+function repoHooksTarget(root, force) {
+  const dir = path.resolve(root, git(['rev-parse', '--git-path', 'hooks'], { cwd: root }).trim());
+  let configured = '';
+  try { configured = git(['config', '--get', 'core.hooksPath'], { cwd: root }).trim(); } catch {}
+  if (!configured) return { dir };
+  if (dir === globalHooksDir()) return { problem: 'push-guard is already installed for every repository (--global). Nothing to do.', ok: true };
+  if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) {
+    return { problem: `core.hooksPath is set to ${printable(configured)}, which is not a folder, so git runs no hooks in this repository. Nothing was installed.` };
+  }
+  const gitDir = path.resolve(root, git(['rev-parse', '--git-common-dir'], { cwd: root }).trim());
+  const inside = (d, parent) => d === parent || d.startsWith(parent + path.sep);
+  if (!force && !inside(dir, root) && !inside(dir, gitDir)) {
+    return { problem: `core.hooksPath is set to ${printable(configured)}, outside this repository. Other repositories may use the same folder, so installing there would change them too. Nothing was installed. Re-run with --force to install there anyway, or use --global.` };
+  }
+  return { dir };
+}
+
 function cmdInstall(args) {
   const global = args.includes('--global');
-  const pkg = installPackageCopy();
   const hooks = guardHooks(args);
-  if (global) {
-    const dir = globalHooksDir();
+  let target = null;
+  if (!global) {
+    const root = repoRoot();
+    if (!root) { log('Not inside a git repository. Use --global to install for every repo.'); return 1; }
+    target = repoHooksTarget(root, args.includes('--force'));
+    if (target.problem) { log(`push-guard: ${target.problem}`); return target.ok ? 0 : 1; }
+  } else {
     let current = '';
     try { current = git(['config', '--global', 'core.hooksPath']).trim(); } catch {}
-    if (current && path.resolve(current.replace(/^~/, os.homedir())) !== dir && !args.includes('--force')) {
-      log(`core.hooksPath is already set globally to ${current}. Re-run with --force to replace it.`);
+    if (current && path.resolve(current.replace(/^~/, os.homedir())) !== globalHooksDir() && !args.includes('--force')) {
+      log(`push-guard: core.hooksPath is already set globally to ${printable(current)}. Nothing was installed. Re-run with --force to replace it.`);
       return 1;
     }
+  }
+  const pkg = installPackageCopy();
+  if (global) {
+    const dir = globalHooksDir();
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     const guarded = new Set(hooks.map(([h]) => h));
@@ -351,9 +379,7 @@ function cmdInstall(args) {
     log(`in those, add to their pre-push hook:  node "${path.join(pkg, 'cli.js')}" pre-push "$@"`);
     return 0;
   }
-  const root = repoRoot();
-  if (!root) { log('Not inside a git repository. Use --global to install for every repo.'); return 1; }
-  const hooksDir = path.resolve(root, git(['rev-parse', '--git-path', 'hooks'], { cwd: root }).trim());
+  const hooksDir = target.dir;
   fs.mkdirSync(hooksDir, { recursive: true });
   for (const [hook, sub] of hooks) {
     const file = path.join(hooksDir, hook);
