@@ -2,22 +2,44 @@
 
 **See what your coding agent is about to leak, before it leaves your machine.**
 
+[![ci](https://github.com/nathano123/classifieropen/actions/workflows/ci.yml/badge.svg)](https://github.com/nathano123/classifieropen/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/redoubt-cli)](https://www.npmjs.com/package/redoubt-cli)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 ![A staged coding agent session: the Redoubt hook reports an API key and an email address in a tool call](docs/demo.gif)
 
 <sub>The agent session in the animation is staged. The Redoubt line is real hook output on synthetic data.</sub>
 
-```bash
-npx redoubt-cli scan .
-```
+Your coding agent reads files, runs commands and sends what it finds to a model. Redoubt Open watches each prompt and
+tool call on your machine and tells you, in one line, when one holds an API key, a password, a private key or an email
+address. It never blocks, never changes anything and never sends anything anywhere.
 
-## 30-second quickstart
+## For Claude Code
 
 Needs Node 18+. No configuration, no account, no dependencies, no network calls.
 
-```bash
-npx redoubt-cli scan .        # what sensitive data is in this folder?
-npx redoubt-cli init          # in a project: tell me when Claude Code is about to use some
 ```
+/plugin marketplace add nathano123/classifieropen
+/plugin install redoubt@redoubt
+```
+
+Or, for one project only:
+
+```bash
+npx redoubt-cli init
+```
+
+From then on, Claude Code shows one line when a prompt or tool call holds something, and carries on:
+
+```
+Redoubt: 2 sensitive items in this call (API key, Email address)
+```
+
+`init` copies the hook into `.claude/redoubt/`, merges it into `.claude/settings.json` and keeps your original as
+`settings.json.redoubt-backup`. `npx redoubt-cli init --remove` undoes it. Use the plugin or `init`, not both: with
+both, you see each line twice.
+
+## Check a folder or a file
 
 ```
 $ npx redoubt-cli scan .
@@ -27,33 +49,12 @@ Redoubt: 3 sensitive items (API key 1, Email address 2)
 Reported only: Redoubt Open does not block or redact.
 ```
 
-After `init`, Claude Code shows one line when a prompt or tool call holds something, and carries on:
+Scan standard input with `cat file | npx redoubt-cli scan -`.
 
-```
-Redoubt: 2 sensitive items in this call (API key, Email address)
-```
-
-`init` copies the hook into `.claude/redoubt/`, merges it into `.claude/settings.json` and keeps your original as
-`settings.json.redoubt-backup`. `npx redoubt-cli init --remove` undoes it. Scan standard input with
-`cat file | npx redoubt-cli scan -`.
-
-[![ci](https://github.com/nathano123/classifieropen/actions/workflows/ci.yml/badge.svg)](https://github.com/nathano123/classifieropen/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/redoubt-cli)](https://www.npmjs.com/package/redoubt-cli)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-
-## Install as a Claude Code plugin
+## What the plugin adds
 
 The plugin adds the same observational hook as `init`, for every project, plus a skill Claude uses when you ask
-whether code or a diff is safe to push. Nothing is copied into your project and nothing leaves your machine.
-
-```
-/plugin marketplace add nathano123/classifieropen
-/plugin install redoubt@redoubt
-```
-
-From a shell: `claude plugin marketplace add nathano123/classifieropen && claude plugin install redoubt@redoubt`.
-On Claude Code 2.1.275 or later, `/plugin install redoubt --marketplace nathano123/classifieropen` does both in one
-step.
+whether code or a diff is safe to push. Nothing is copied into your project.
 
 - **Hook** (UserPromptSubmit and PreToolUse): one line when a prompt or tool call holds a secret or an email address.
   It never blocks, never adds anything to Claude's context and fails open.
@@ -61,7 +62,9 @@ step.
   unpushed commits, and reports the location and category, never the value. Claude also uses it on its own before it
   commits or pushes for you.
 
-Use the plugin or `init`, not both: with both, you see each line twice. Needs Node 18+ on the PATH.
+From a shell: `claude plugin marketplace add nathano123/classifieropen && claude plugin install redoubt@redoubt`.
+On Claude Code 2.1.275 or later, `/plugin install redoubt --marketplace nathano123/classifieropen` does both in one
+step.
 
 ## In your team
 
@@ -85,15 +88,23 @@ repos:
 
 ## Benchmarks
 
-None of the detection numbers below measures this package. They come from the rules engine of the full Redoubt product.
-This package's own accuracy has not been measured. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Measured on this package, on a synthetic corpus anyone can regenerate (`node redteam/bench.mjs --gitleaks`), with
+gitleaks 8.30.1 run on the same samples for comparison. Synthetic values test whether a format is covered, not
+real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| Result | Dataset | Date | Method |
-|---|---|---|---|
-| **79.7% recall, 7.6% false alarms** | Full product, rules only. Golden set v1 **holdout tier** (synthetic) | 2026-12-02 | Not used to choose any fix. |
-| 89.1% recall, 0.4% false alarms | Full product, rules only. Golden set v1 **development tier** (synthetic) | 2026-12-02 | Rules were tuned on this tier, so read the holdout row first. |
-| 0 of 770 clean items flagged | Full product, rules only. seed-v1 (**synthetic**) | 2026-12-01 | Rules were tuned on this set: a regression baseline. |
-| 1 MB CSV scan 45 s to 0.7 s | Full product's browser extension, one synthetic CSV | 2026-11-29 | Same machine, whole text against overlapping chunks, same findings. |
+| | redoubt-cli 0.1.0 | gitleaks 8.30.1 |
+|---|---|---|
+| Found: the 24 secret formats redoubt-cli has rules for | 99.9% | 87.2% |
+| Found: email addresses | 100% | 0% (not in its scope) |
+| Found: 2 formats with no redoubt-cli rule (Twilio, Azure) | 28.0% | 96.8% |
+| False alarms on 17 kinds of look-alikes (hashes, ids, placeholders) | 17.9% | 0.0% |
+| Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms | not measured |
+
+**The trade-off is deliberate.** redoubt-cli reports any random-looking string as "Possible secret", so a key in a
+format it has no rule for is still seen. That category causes most of its false alarms: without it, they drop to
+5.9%, all from one rule that is too loose (`sk-` followed by letters) and is listed for a fix. gitleaks covers many
+more vendor formats and is the better choice when a false alarm costs you a failed build. redoubt-cli only reports,
+so it leans the other way.
 
 **It misses things.** Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md): rules only, known ways to get past it, formats it
 does not read.

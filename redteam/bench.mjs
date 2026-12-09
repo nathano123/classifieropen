@@ -1,0 +1,170 @@
+// Accuracy benchmark of THIS package (redoubt-cli's presence scan) on a synthetic, seeded corpus, and optionally of
+// gitleaks on exactly the same corpus.
+//
+//   node redteam/bench.mjs [--n 100] [--seed 0xC0FFEE] [--gitleaks]
+//
+// - Positives: generated values in the shape each vendor documents, in four contexts (bare, a sentence, JSON, a .env
+//   line). A sample counts as found when the tool reports anything on it.
+// - Negatives: look-alikes that must NOT be reported (hashes, UUIDs, ids, documentation placeholders ...). A sample is a
+//   false alarm when the tool reports anything on it.
+// - The values are random, so this measures pattern coverage, not real-world accuracy: real keys sit in messier text,
+//   and real negatives are more varied. Same seed, same corpus, same numbers.
+// - --gitleaks writes every sample to its own file in a temporary folder and runs `gitleaks dir` on it (gitleaks must
+//   be on the PATH; nothing is downloaded). The folder is deleted afterwards.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { scanText } from '../cli/presence.js';
+import { reseed, pick } from './canaries.mjs';
+
+const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
+const N = Number(arg('--n', '100'));
+const SEED = Number(arg('--seed', '0xC0FFEE'));
+const withGitleaks = process.argv.includes('--gitleaks');
+reseed(SEED);
+
+const DIG = '0123456789', UP = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', LOW = 'abcdefghijklmnopqrstuvwxyz', HEX = '0123456789abcdef';
+const ALNUM = UP + LOW + DIG;
+const j = (...p) => p.join(''); // prefixes are joined at run time, so this file holds no key-shaped literal
+const pw = () => `${pick(UP, 2)}${pick(LOW, 5)}!${pick(DIG, 3)}`;
+
+// [name, generator, covered by redoubt-cli]
+const POSITIVES = [
+  ['AWS access key id', () => j('AK', 'IA') + pick(UP + '234567', 16), true],
+  ['AWS temporary key id', () => j('AS', 'IA') + pick(UP + '234567', 16), true],
+  ['AWS secret key (named)', () => `aws_secret_access_key = ${pick(ALNUM + '/+', 40)}`, true],
+  ['GitHub token (classic)', () => j('gh', 'p_') + pick(ALNUM, 36), true],
+  ['GitHub fine-grained token', () => j('github', '_pat_') + pick(ALNUM + '_', 82), true],
+  ['GitLab token', () => j('glp', 'at-') + pick(ALNUM + '_-', 20), true],
+  // OpenAI project keys carry a fixed marker in the middle; gitleaks' rule requires it, so the sample has it too.
+  ['OpenAI key', () => j('sk-', 'proj-') + pick(ALNUM + '_-', 74) + j('T3Blbk', 'FJ') + pick(ALNUM + '_-', 74), true],
+  ['Anthropic key', () => j('sk-', 'ant-', 'api03-') + pick(ALNUM + '_-', 93) + 'AA', true],
+  ['Stripe secret key', () => j('sk_', 'live_') + pick(ALNUM, 24), true],
+  ['Slack bot token', () => `${j('xo', 'xb-')}${pick(DIG, 12)}-${pick(DIG, 13)}-${pick(ALNUM, 24)}`, true],
+  ['Slack webhook URL', () => `https://${j('hooks', '.slack.com')}/services/T${pick(UP + DIG, 8)}/B${pick(UP + DIG, 8)}/${pick(ALNUM, 24)}`, true],
+  ['Google API key', () => j('AI', 'za') + pick(ALNUM + '_-', 35), true],
+  ['npm token', () => j('np', 'm_') + pick(ALNUM, 36), true],
+  ['Hugging Face token', () => j('h', 'f_') + pick(UP + LOW, 34), true], // letters only, as issued
+  ['SendGrid key', () => `${j('S', 'G.')}${pick(ALNUM + '_-', 22)}.${pick(ALNUM + '_-', 43)}`, true],
+  ['Databricks token', () => j('da', 'pi') + pick(HEX, 32), true],
+  ['DigitalOcean token', () => j('dop', '_v1_') + pick(HEX, 64), true],
+  ['PyPI token', () => j('py', 'pi-', 'AgEIcHlwaS5vcmc') + pick(ALNUM + '_-', 70), true],
+  ['JWT', () => `${j('ey', 'JhbGciOiJIUzI1NiIs', 'InR5cCI6IkpXVCJ9')}.${j('ey', 'J')}${pick(ALNUM, 40)}.${pick(ALNUM + '_-', 43)}`, true],
+  ['Private key (PEM block)', () => [j('-----BEGIN RSA ', 'PRIVATE KEY-----'), pick(ALNUM + '+/', 64), pick(ALNUM + '+/', 64), pick(ALNUM + '+/', 40) + '==', j('-----END RSA ', 'PRIVATE KEY-----')].join('\n'), true],
+  ['Postgres URL with password', () => `postgres://svc_${pick(LOW, 5)}:${pick(ALNUM, 16)}@db-${pick(LOW, 4)}.internal:5432/app`, true],
+  // Key/value rows bring their own syntax for each context (a key wrapped in another JSON value is not realistic).
+  ['Password in code (quoted)', { bare: () => `password = "${pw()}"`, sentence: () => `I set password = "${pw()}" for now`, json: () => `{"password": "${pw()}"}`, env: () => `PASSWORD=${pw()}` }, true],
+  ['Password key in config', { bare: () => `"db_password": "${pw()}"`, sentence: () => `the config has "db_password": "${pw()}" in it`, json: () => `{"db_password": "${pw()}", "port": 5432}`, env: () => `DB_PASSWORD=${pw()}` }, true],
+  ['Generic secret (named)', () => `api_key = "${pick(ALNUM, 32)}"`, true],
+  ['Email address', () => `${pick(LOW, 6)}.${pick(LOW, 7)}@${pick(LOW, 8)}.com`, true],
+  // Formats with no rule in redoubt-cli, kept in the table so the gaps show.
+  ['Twilio API key (no rule)', () => j('S', 'K') + pick(HEX, 32), false],
+  ['Azure storage key (no rule)', () => `AccountKey=${pick(ALNUM + '+/', 86)}==`, false],
+];
+
+const CONTEXTS = {
+  bare: (v) => v,
+  sentence: (v) => `hey can you check why this fails: ${v} thanks`,
+  json: (v) => `{"config": {"value": "${v}"}}`,
+  env: (v) => `MY_VALUE=${v}`,
+};
+
+const uuid = () => [8, 4, 4, 4, 12].map((n) => pick(HEX, n)).join('-');
+const NEGATIVES = [
+  ['UUID', uuid],
+  ['git commit SHA', () => `commit ${pick(HEX, 40)}`],
+  ['SHA-256 digest', () => `sha256:${pick(HEX, 64)}`],
+  ['docker image digest', () => `image@sha256:${pick(HEX, 64)}`],
+  ['npm integrity hash', () => `"integrity": "sha512-${pick(ALNUM + '+/', 86)}=="`],
+  ['semver', () => `v${pick(DIG, 1)}.${pick(DIG, 2)}.${pick(DIG, 3)}-rc.${pick(DIG, 1)}`],
+  ['AWS ARN', () => `arn:aws:iam::${pick(DIG, 12)}:role/${pick(LOW, 10)}`],
+  ['URL with an id', () => `https://shop.test/item?id=${pick(ALNUM, 20)}&ref=${pick(LOW, 6)}`],
+  ['password from env', () => 'password = os.environ["DB_PASSWORD"]'],
+  ['password label in prose', () => 'Enter your password: then press continue'],
+  ['password hint key', () => `{"password_hint": "your ${pick(LOW, 6)} colour"}`],
+  ['noreply email', () => `${pick(DIG, 7)}+${pick(LOW, 6)}@users.noreply.github.com`],
+  ['documentation email', () => `${pick(LOW, 6)}@example.com`],
+  ['placeholder key', () => [j('gh', 'p_') + 'x'.repeat(36), j('xo', 'xb-') + 'your-bot-token-here', j('sk_', 'live_') + '0'.repeat(24), j('AK', 'IA') + 'IOSFODNN7' + 'EXAMPLE'][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
+  ['CSS class sk-…', () => `sk-${pick(LOW, 12)}`],
+  ['base64 blob (48 chars)', () => pick(ALNUM + '+/', 48)],
+  ['mixed-case id (32 chars)', () => pick(ALNUM, 32)],
+];
+
+// ---------- build the corpus
+const samples = []; // {kind: 'pos'|'neg', row, ctx, text}
+for (const [name, g] of POSITIVES) {
+  for (const [ctx, wrap] of Object.entries(CONTEXTS)) {
+    for (let i = 0; i < N; i++) samples.push({ kind: 'pos', row: name, ctx, text: typeof g === 'function' ? wrap(g()) : g[ctx]() });
+  }
+}
+for (const [name, g] of NEGATIVES) for (let i = 0; i < 2 * N; i++) samples.push({ kind: 'neg', row: name, text: g() });
+
+// ---------- run the tools
+// redoubt: anything reported. redoubtStrict: anything but 'Possible secret', the category for random-looking strings
+// with no vendor prefix or secret-like name, which is reported on purpose and catches ids and hashes too.
+for (const s of samples) {
+  const cats = scanText(s.text).map((i) => i.category);
+  s.redoubt = cats.length > 0;
+  s.redoubtStrict = cats.some((c) => c !== 'Possible secret');
+}
+
+let gitleaksVersion = null;
+if (withGitleaks) {
+  const v = spawnSync('gitleaks', ['version'], { encoding: 'utf8' });
+  if (v.status !== 0) { console.error('gitleaks is not on the PATH'); process.exit(2); }
+  gitleaksVersion = v.stdout.trim();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'redoubt-bench-'));
+  try {
+    samples.forEach((s, i) => fs.writeFileSync(path.join(dir, `s${i}.txt`), s.text + '\n'));
+    const report = path.join(dir, 'report.json');
+    const r = spawnSync('gitleaks', ['dir', dir, '--no-banner', '--redact', '--report-format', 'json', '--report-path', report, '--log-level', 'error'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (r.status !== 0 && r.status !== 1) { console.error(`gitleaks failed (exit ${r.status})`); process.exit(2); }
+    const hit = new Set(JSON.parse(fs.readFileSync(report, 'utf8')).map((f) => path.basename(f.File)));
+    samples.forEach((s, i) => { s.gitleaks = hit.has(`s${i}.txt`); });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------- report
+const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : '-');
+const tools = ['redoubt', 'redoubtStrict', ...(withGitleaks ? ['gitleaks'] : [])];
+const label = { redoubt: 'redoubt-cli', redoubtStrict: 'redoubt-cli without "Possible secret"', gitleaks: 'gitleaks' };
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+console.log(`# Benchmark: redoubt-cli ${pkg.version}${gitleaksVersion ? ` and gitleaks ${gitleaksVersion}` : ''}\n`);
+console.log(`Synthetic corpus, seed ${'0x' + SEED.toString(16).toUpperCase()}: ${N} values per format and context (${Object.keys(CONTEXTS).join(', ')}), ${2 * N} per look-alike.`);
+console.log(`Command: \`node redteam/bench.mjs --n ${N}${withGitleaks ? ' --gitleaks' : ''}\`\n`);
+
+const sum = (rows, t) => rows.reduce((a, s) => a + (s[t] ? 1 : 0), 0);
+const pos = samples.filter((s) => s.kind === 'pos');
+const neg = samples.filter((s) => s.kind === 'neg');
+const covered = new Set(POSITIVES.filter((p) => p[2]).map((p) => p[0]));
+const posIn = pos.filter((s) => covered.has(s.row));
+const emailRow = 'Email address';
+console.log('## Summary\n');
+console.log(`| | ${tools.map((t) => label[t]).join(' | ')} |\n|---|${tools.map(() => '---|').join('')}`);
+console.log(`| Found: secret formats redoubt-cli has rules for (${covered.size - 1} formats) | ${tools.map((t) => pct(sum(posIn.filter((s) => s.row !== emailRow), t), posIn.filter((s) => s.row !== emailRow).length)).join(' | ')} |`);
+console.log(`| Found: email addresses | ${tools.map((t) => pct(sum(pos.filter((s) => s.row === emailRow), t), pos.filter((s) => s.row === emailRow).length)).join(' | ')} |`);
+console.log(`| Found: formats without a redoubt-cli rule (${POSITIVES.length - covered.size}) | ${tools.map((t) => pct(sum(pos.filter((s) => !covered.has(s.row)), t), pos.filter((s) => !covered.has(s.row)).length)).join(' | ')} |`);
+console.log(`| False alarms on look-alikes (${NEGATIVES.length} kinds) | ${tools.map((t) => pct(sum(neg, t), neg.length)).join(' | ')} |`);
+
+console.log('\n## Found, per format (all contexts)\n');
+console.log(`| Format | ${tools.map((t) => label[t]).join(' | ')} |\n|---|${tools.map(() => '---|').join('')}`);
+for (const [name] of POSITIVES) {
+  const rows = pos.filter((s) => s.row === name);
+  console.log(`| ${name} | ${tools.map((t) => pct(sum(rows, t), rows.length)).join(' | ')} |`);
+}
+console.log('\n## Found, per context (formats redoubt-cli has rules for)\n');
+console.log(`| Context | ${tools.map((t) => label[t]).join(' | ')} |\n|---|${tools.map(() => '---|').join('')}`);
+for (const ctx of Object.keys(CONTEXTS)) {
+  const rows = posIn.filter((s) => s.ctx === ctx);
+  console.log(`| ${ctx} | ${tools.map((t) => pct(sum(rows, t), rows.length)).join(' | ')} |`);
+}
+console.log('\n## False alarms, per look-alike\n');
+console.log(`| Look-alike | ${tools.map((t) => label[t]).join(' | ')} |\n|---|${tools.map(() => '---|').join('')}`);
+for (const [name] of NEGATIVES) {
+  const rows = neg.filter((s) => s.row === name);
+  console.log(`| ${name} | ${tools.map((t) => pct(sum(rows, t), rows.length)).join(' | ')} |`);
+}

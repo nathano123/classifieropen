@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Documentation
+- The README now leads with what the tool does for a coding agent, and installing it in Claude Code comes first.
+- The benchmarks now measure this package: `node redteam/bench.mjs` (synthetic, seeded, reproducible), with gitleaks
+  on the same samples. The earlier table measured a different product.
+
 ### Fixed
 - Email addresses at the documentation domains (example.com, example.org, example.net, `.example`) are no longer
   reported: they can never reach a person.
