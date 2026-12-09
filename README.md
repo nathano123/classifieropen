@@ -74,7 +74,7 @@ GitHub Action, on pull requests. It annotates file and line, writes a run summar
 steps:
   - uses: actions/checkout@v4
     with: { fetch-depth: 0 }
-  - uses: nathano123/classifieropen@v0.1.0
+  - uses: nathano123/classifieropen@v0.1.1
 ```
 
 [pre-commit](https://pre-commit.com), reports and never stops the commit:
@@ -82,7 +82,7 @@ steps:
 ```yaml
 repos:
   - repo: https://github.com/nathano123/classifieropen
-    rev: v0.1.0
+    rev: v0.1.1
     hooks: [{ id: redoubt-scan }]
 ```
 
@@ -92,7 +92,7 @@ Measured on this package, on a synthetic corpus anyone can regenerate (`node red
 gitleaks 8.30.1 run on the same samples for comparison. Synthetic values test whether a format is covered, not
 real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| | redoubt-cli (main) | gitleaks 8.30.1 |
+| | redoubt-cli 0.1.1 | gitleaks 8.30.1 |
 |---|---|---|
 | Found: the 24 secret formats redoubt-cli has rules for | 99.9% | 87.2% |
 | Found: email addresses | 100% | 0% (not in its scope) |

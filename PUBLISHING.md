@@ -17,8 +17,8 @@ Provenance can only be made by a CI run with OIDC, not from a laptop. `.github/w
 - [ ] `npm login`, with two-factor authentication on.
 - [ ] First release: create a granular access token that can publish, and add it to the repository as the secret
       `NPM_TOKEN`.
-- [ ] Set the date in `CHANGELOG.md`, then tag: `git tag v0.1.0 && git push origin v0.1.0`.
-- [ ] Actions tab, **publish**, **Run workflow**, on the tag `v0.1.0`. It runs
+- [ ] Set the date in `CHANGELOG.md`, then tag: `git tag v0.1.1 && git push origin v0.1.1`.
+- [ ] Actions tab, **publish**, **Run workflow**, on the tag `v0.1.1`. It runs
       `npm publish --provenance --access public`.
 - [ ] After the first release: on npmjs.com add this repository and `publish.yml` as a trusted publisher, then delete the
       token and the secret. (Trusted publishing needs npm 11.5.1 or newer; the workflow installs it.)
@@ -27,11 +27,11 @@ Provenance can only be made by a CI run with OIDC, not from a laptop. `.github/w
 - [ ] https://www.npmjs.com/package/redoubt-cli shows a **Provenance** section with a check mark, naming this
       repository, the commit and the workflow run.
 - [ ] In an empty folder: `npm install redoubt-cli && npm audit signatures` reports a verified attestation.
-- [ ] `npx redoubt-cli@0.1.0 scan .` works on a machine that has never seen the repository.
+- [ ] `npx redoubt-cli@0.1.1 scan .` works on a machine that has never seen the repository.
 - [ ] The npm version badge and the README images show on GitHub and npm.
 
 ## After
-- [ ] In a test repository, try the Action snippet and the pre-commit snippet from the README against `v0.1.0`.
+- [ ] In a test repository, try the Action snippet and the pre-commit snippet from the README against `v0.1.1`.
 
 ## GitHub settings
 - [ ] Topics (paste one by one, or as a list):
