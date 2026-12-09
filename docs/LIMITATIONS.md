@@ -1,0 +1,61 @@
+# Limitations
+
+Redoubt Open tells you about sensitive data its rules recognise. It misses things. "No sensitive items found" does
+not mean there are none.
+
+## Detection is rules only
+
+Patterns and an entropy check. There is no AI model in this package. An AI model for the agent hook is a possible
+follow-up; it is not built.
+
+It looks for API keys and tokens, private keys, connection strings with a password, hardcoded passwords, webhook
+URLs, random-looking strings, files that usually hold secrets, and email addresses.
+
+It does **not** look for names, phone numbers, postal addresses, card numbers, bank accounts, national IDs, health or
+financial details, or company-confidential text.
+
+## Ways to get past it
+
+Found with the red-team kit in [`redteam/`](../redteam/) against these rules (local run, 2026-12-03, synthetic
+values). Each of these hid at least some secrets:
+
+- invisible characters inside a value: zero-width characters, soft hyphens, direction marks, combining marks
+- look-alike characters: full-width forms, Cyrillic homoglyphs, non-Latin digits
+- characters separated by spaces or dots
+- encodings: base64, hex, URL encoding
+- reversing, ROT13, writing digits as words, splitting a value over two lines (some are still reported as a
+  "Possible secret", not reliably)
+
+Anyone, including an AI agent, who wants to get a value past the check can.
+
+## Known gaps
+
+- **Long lines** (over 400 characters, for example minified code or a long one-line prompt): keys with a known prefix,
+  private key headers, connection strings, tokens and email addresses are still found; hardcoded passwords and
+  random-looking strings are not.
+- **Passwords** are found only next to words like `password =` or `secret:`.
+- **Documented example values** (containing `EXAMPLE`, `changeme`, `placeholder`, `${...}` and similar) are ignored.
+- **Not read:** binary files, PDFs, Office documents, images, archives, files over 20 MB. `scan` says how many files it
+  did not scan.
+- **Folders skipped:** `.git` and `node_modules`. Paths in `.pushguardignore` are skipped.
+- **Allow markers:** a line containing `push-guard:allow`, `gitleaks:allow` or `pragma: allowlist secret` is skipped
+  by `scan`, the git hooks and CI (the agent hook ignores the marker).
+- **CI:** merge commits are not scanned, so something introduced while resolving a conflict is missed. At most 1,000
+  commits per run. GitHub shows only the first few annotations; the run summary lists all of them. A repository's
+  first commit is not scanned, because a range has to start at a commit: the first push to a new repository gets a
+  warning that nothing was checked. Run `npx redoubt-cli scan .` once to cover it.
+
+## The Claude Code hook
+
+- It sees what is in the prompt or the tool call. When the agent **reads a file**, the call holds the file's path, not
+  its content: you are told about a sensitive file name (such as `.env`), not about secrets inside an ordinary file.
+- It does not see tool results, the model's replies, or files attached by other means.
+- It never blocks. If it fails or takes longer than 10 seconds, the action goes ahead.
+- It is only for Claude Code. Other agents are not hooked.
+- Tested on macOS. Not tested on Windows.
+- An agent with file access can edit or remove the hook.
+
+## Speed
+
+One cleanup pattern for password values slows down on very unusual input (thousands of quote or bracket characters in
+a row). Lines are cut into pieces, which keeps this to milliseconds per line.

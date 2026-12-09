@@ -1,12 +1,30 @@
 {
-  "name": "classifieropen",
-  "private": true,
-  "type": "module",
-  "description": "Agent-aware secret guard for git, coding-agent detection, chunked detection and red-team tools for text detectors.",
+  "name": "redoubt-cli",
+  "version": "0.1.0",
+  "description": "See what your coding agent is about to leak, before it leaves your machine. Local presence scan for secrets and email addresses, and an observational Claude Code hook.",
+  "keywords": ["secret-detection", "secrets-detection", "claude-code", "claude-code-plugin", "ai-agents", "agent-security", "llm-security", "dlp", "privacy", "local-first"],
   "license": "MIT",
+  "type": "module",
+  "bin": {
+    "redoubt-cli": "cli/bin.js"
+  },
+  "files": [
+    "cli/*.js",
+    "push-guard/scan.js",
+    "push-guard/categories.js",
+    "push-guard/detectors/",
+    "chunked-detect/chunks.mjs",
+    "CHANGELOG.md",
+    "docs/BENCHMARKS.md",
+    "docs/LIMITATIONS.md"
+  ],
   "engines": { "node": ">=18" },
+  "repository": { "type": "git", "url": "git+https://github.com/nathano123/classifieropen.git" },
+  "homepage": "https://github.com/nathano123/classifieropen#readme",
+  "bugs": { "url": "https://github.com/nathano123/classifieropen/issues" },
+  "publishConfig": { "access": "public" },
   "scripts": {
-    "test": "node --test push-guard/test/*.test.js agent-detect/*.test.mjs chunked-detect/test/*.test.mjs",
+    "test": "node --test cli/test/*.test.js push-guard/test/*.test.js agent-detect/*.test.mjs chunked-detect/test/*.test.mjs",
     "redteam:evasion": "node redteam/evasion.mjs",
     "redteam:redos": "node redteam/redos.mjs",
     "redteam:size": "node redteam/stress-size.mjs --sizes 100000,1000000"

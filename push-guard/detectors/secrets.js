@@ -20,7 +20,18 @@ function vendorApiKeyMatches(text) {
   for (const m of allMatches(/\bsk-[0-9A-Za-z]{10,}\b/g, text)) out.push(m);
   for (const m of allMatches(/\bgh[pousr]_[0-9A-Za-z]{30,}\b/g, text)) out.push(m);
   for (const m of allMatches(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, text)) out.push(m);
-  return out;
+  return out.filter((m) => !isPlaceholderKey(m.match));
+}
+
+// Documentation placeholders are not keys: "ghp_" + one repeated character, "xoxb-your-bot-token-here", a body of
+// x / * / dots, or one ending in EXAMPLE (AWS's documented sample key).
+const PLACEHOLDER_PREFIX = /^(?:AKIA|AIza|sk_live_|sk-(?:live|test)-|sk-|gh[pousr]_|xox[baprs]-)/;
+export function isPlaceholderBody(body) {
+  return /EXAMPLE$/.test(body) || /^(.)\1+$/.test(body) || /^[xX*.\-_<>]+$/.test(body) ||
+    /(?:^|[-_])(?:your|example|placeholder|here|token|redacted|dummy)(?:[-_]|$)/i.test(body);
+}
+export function isPlaceholderKey(key) {
+  return isPlaceholderBody(key.replace(PLACEHOLDER_PREFIX, ''));
 }
 
 export function detectSecrets(text) {

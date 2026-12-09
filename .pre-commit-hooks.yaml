@@ -1,0 +1,6 @@
+- id: redoubt-scan
+  name: Redoubt visibility scan (reports only)
+  description: Shows sensitive data in the files being committed as category, count and file:line. Never stops a commit.
+  entry: redoubt-cli scan --never-fail
+  language: node
+  verbose: true

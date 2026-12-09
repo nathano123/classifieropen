@@ -11,6 +11,13 @@
 export const CHUNK = 12000;
 export const OVERLAP = 400;
 
+// Last index i of ch with floor < i <= from, or -1. Only the current window is searched: text.lastIndexOf(ch, from)
+// scans back to the start of the text when ch is absent, which made a long single line quadratic (10 MB: 18 s).
+function lastIndexAbove(text, ch, from, floor) {
+  for (let i = from; i > floor; i--) if (text[i] === ch) return i;
+  return -1;
+}
+
 // Yields [offset, pieceText]. Prefers to cut at a newline, then a space, in the second half of the piece.
 export function* chunks(text, size = CHUNK, overlap = OVERLAP) {
   if (overlap >= size) throw new RangeError('overlap must be smaller than size');
@@ -19,9 +26,10 @@ export function* chunks(text, size = CHUNK, overlap = OVERLAP) {
   while (start < text.length) {
     let end = Math.min(text.length, start + size);
     if (end < text.length) {
-      const nl = text.lastIndexOf('\n', end);
-      if (nl > start + size / 2) end = nl + 1;
-      else { const sp = text.lastIndexOf(' ', end); if (sp > start + size / 2) end = sp + 1; }
+      const floor = start + size / 2;
+      const nl = lastIndexAbove(text, '\n', end, floor);
+      if (nl >= 0) end = nl + 1;
+      else { const sp = lastIndexAbove(text, ' ', end, floor); if (sp >= 0) end = sp + 1; }
     }
     yield [start, text.slice(start, end)];
     if (end >= text.length) return;

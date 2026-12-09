@@ -60,7 +60,7 @@ cat > scenarios/4-test-fixture.js <<EOF
 export const FAKE_TOKEN = "$K_GITHUB"; // push-guard:allow
 EOF
 cat > scenarios/5-warning-only.js <<'EOF'
-// Not named like a secret: push-guard mentions it but does not stop you.
+// Not named like a secret: reported as a possible secret.
 export const cacheId = "Zq81Lm40Tx7Vb29Ks5HwR3pN6c";
 EOF
 git add README.md app.py

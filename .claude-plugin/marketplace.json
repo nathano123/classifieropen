@@ -1,0 +1,22 @@
+{
+  "name": "redoubt",
+  "owner": {
+    "name": "Nathan",
+    "url": "https://github.com/nathano123"
+  },
+  "description": "Redoubt Open: a local secret guard for AI coding agents.",
+  "plugins": [
+    {
+      "name": "redoubt",
+      "source": "./",
+      "description": "Secret guard for AI coding agents: shows when a prompt or tool call holds an API key, token, password, private key or email address. Reports only, never blocks. Runs locally, no network.",
+      "version": "0.1.0",
+      "category": "security",
+      "tags": [
+        "secrets",
+        "security",
+        "hooks"
+      ]
+    }
+  ]
+}

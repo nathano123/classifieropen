@@ -1,0 +1,23 @@
+{
+  "name": "redoubt",
+  "version": "0.1.0",
+  "description": "Secret guard for AI coding agents: shows when a prompt or tool call holds an API key, token, password, private key or email address. Reports only, never blocks. Runs locally, no network.",
+  "author": {
+    "name": "Nathan",
+    "url": "https://github.com/nathano123"
+  },
+  "homepage": "https://github.com/nathano123/classifieropen#readme",
+  "repository": "https://github.com/nathano123/classifieropen",
+  "license": "MIT",
+  "keywords": [
+    "secret-detection",
+    "secrets",
+    "security",
+    "claude-code",
+    "hooks",
+    "local-first"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

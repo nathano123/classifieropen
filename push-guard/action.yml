@@ -1,8 +1,8 @@
-name: push-guard secret check
-description: Fails the check when a pull request or push adds API keys, passwords or secret files (any commit in the range, not just the final diff).
+name: push-guard secret visibility
+description: Annotates API keys, passwords and secret files added by a pull request or push (any commit in the range). Reports only, never fails the run.
 branding:
   icon: shield
-  color: red
+  color: yellow
 inputs:
   range:
     description: Commit range to check (base..head). Default is taken from the pull_request or push event.
@@ -28,4 +28,4 @@ runs:
           else range="origin/$DEFAULT_BRANCH..$PUSH_AFTER"; fi
         fi
         if [ -z "$range" ]; then echo "No commit range to check."; exit 0; fi
-        node "${{ github.action_path }}/cli.js" ci "$range"
+        node "${{ github.action_path }}/cli.js" ci "$range" || echo "::warning title=push-guard::The check could not run; nothing was checked."

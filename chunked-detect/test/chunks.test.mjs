@@ -46,3 +46,44 @@ test('mergeFindings drops contained fragments of the same type only', () => {
   const f = mergeFindings([{ start: 0, end: 10, type: 'a' }, { start: 2, end: 5, type: 'a' }, { start: 2, end: 5, type: 'b' }]);
   assert.deepEqual(f.map((x) => x.type), ['a', 'b']);
 });
+
+// The boundary search before the fix: lastIndexOf from the window end back to the start of the text.
+function* referenceChunks(text, size, overlap) {
+  if (text.length <= size) { yield [0, text]; return; }
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(text.length, start + size);
+    if (end < text.length) {
+      const nl = text.lastIndexOf('\n', end);
+      if (nl > start + size / 2) end = nl + 1;
+      else { const sp = text.lastIndexOf(' ', end); if (sp > start + size / 2) end = sp + 1; }
+    }
+    yield [start, text.slice(start, end)];
+    if (end >= text.length) return;
+    start = Math.max(start + 1, end - overlap);
+  }
+}
+
+test('cut points are the same as before the search was bounded', () => {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  for (let k = 0; k < 40; k++) {
+    const sep = [0.001, 0.01, 0.05, 0.3][k % 4];
+    let text = '';
+    for (let i = 0; i < 20000; i++) { const r = rand(); text += r < sep / 2 ? '\n' : r < sep ? ' ' : 'a'; }
+    const got = [...chunks(text, 1000, 100)].map(([o, p]) => [o, p.length]);
+    const want = [...referenceChunks(text, 1000, 100)].map(([o, p]) => [o, p.length]);
+    assert.deepEqual(got, want);
+  }
+});
+
+test('a 10 MB single line is cut in under 1 s', () => {
+  const text = 'abcdefgh'.repeat(1250000); // 10 MB, no newline, no space
+  const t = performance.now();
+  let n = 0, covered = 0;
+  for (const [off, piece] of chunks(text, 4000, 400)) { n++; covered = off + piece.length; }
+  const ms = performance.now() - t;
+  assert.equal(covered, text.length);
+  assert.ok(n > 2500);
+  assert.ok(ms < 1000, `took ${ms.toFixed(0)} ms`);
+});

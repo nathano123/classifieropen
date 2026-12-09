@@ -1,0 +1,31 @@
+# Changelog
+
+## 0.1.0 (not yet released)
+
+First release of `redoubt-cli`, the free, visibility-only tier of Redoubt.
+
+### Added
+- `redoubt-cli scan`: presence scan of files, folders or standard input. Reports category, count and file:line.
+- `redoubt-cli init` and `init --remove`: observational Claude Code hook for prompts and tool calls.
+- GitHub Action (`action.yml`) and pre-commit hook (`.pre-commit-hooks.yaml`) that report and never fail.
+- Email address detection in `redoubt-cli`.
+- Benchmarks and limitations documents.
+- Claude Code plugin (`.claude-plugin/`, `hooks/hooks.json`, `skills/redoubt-scan/`): the same hook as `init`
+  for every project, and a skill that scans a project, files, the staged diff or unpushed commits on request.
+- Secret formats: AWS temporary (STS) access key ids, Databricks, DigitalOcean and PyPI tokens.
+- Passwords and Basic-auth credentials typed by their key: `"db_password": "..."`, `DB_PASSWORD_B64=...`,
+  `basic_auth: ...`, `Authorization: Basic ...`.
+
+### Changed
+- push-guard now only reports. It no longer prompts, stops a commit or push, or fails CI, and the
+  `PUSH_GUARD=allow` and `PUSH_GUARD_ALLOW_REASON` variables no longer do anything.
+- Output no longer includes masked values or vendor names.
+- `check-agent-tokens` reports a count and location, and always exits 0.
+
+### Fixed
+- A private key is now recognised by its first line when text is read line by line.
+- The quote trim on password values was quadratic on long runs of quotes or brackets (the CI ReDoS check failed).
+- Text with no newline was cut into pieces in quadratic time: 10 MB on one line took 18 s, so the hook timed out on
+  very large prompts. It now takes about 0.3 s.
+- Documentation placeholders (`ghp_` plus one repeated character, `xoxb-your-bot-token-here`, `sk_live_000...`) are
+  no longer reported as keys.

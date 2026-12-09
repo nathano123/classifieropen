@@ -8,16 +8,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix: { node: [18, 20, 22] }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: '${{ matrix.node }}' }
       - run: git config --global user.email ci@example.com && git config --global user.name ci
       - run: npm test
         env: { PUSH_GUARD_LOG: 'off' }
       - name: ReDoS check of push-guard's own detector
         run: node redteam/redos.mjs --adapter redteam/adapters/push-guard-secrets.mjs --cap-ms 8000
+      - name: ReDoS check of the presence scan
+        run: node redteam/redos.mjs --adapter redteam/adapters/redoubt-presence.mjs --cap-ms 8000
   secrets:
     runs-on: ubuntu-latest
     steps:
