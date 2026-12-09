@@ -1,6 +1,6 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` 0.1.0, and can be reproduced from this repository.
+Everything on this page measures **this package**, `redoubt-cli` as on `main` (to ship as 0.1.1; 0.1.0 also flags `sk-` CSS classes), and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 
 ```bash
@@ -20,7 +20,7 @@ Measured 2026-12-09, Node 22, macOS.
   look-alike that is not a secret: hashes, UUIDs, ids, documentation placeholders and the like, 200 of each kind.
 - **The two tools aim at different things.**
   - redoubt-cli also reports email addresses and passwords, and it has a **"Possible secret"** category: any
-    random-looking string, reported on purpose so an unknown key format is still seen. That category is where most of
+    random-looking string, reported on purpose so an unknown key format is still seen. That category is where all of
     its false alarms come from, so a second column shows the numbers without it.
   - gitleaks covers many more vendor formats than this package and aims for few false alarms. It does not look for
     email addresses.
@@ -33,7 +33,7 @@ Measured 2026-12-09, Node 22, macOS.
 | Found: secret formats redoubt-cli has rules for (24 formats) | 99.9% | 95.7% | 87.2% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
 | Found: formats without a redoubt-cli rule (2) | 28.0% | 0.0% | 96.8% |
-| False alarms on look-alikes (17 kinds) | 17.9% | 5.9% | 0.0% |
+| False alarms on look-alikes (17 kinds) | 12.0% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -94,14 +94,12 @@ Measured 2026-12-09, Node 22, macOS.
 | noreply email | 0.0% | 0.0% | 0.0% |
 | documentation email | 0.0% | 0.0% | 0.0% |
 | placeholder key | 0.0% | 0.0% | 0.0% |
-| CSS class sk-… | 100.0% | 100.0% | 0.0% |
+| CSS class sk-… | 0.0% | 0.0% | 0.0% |
 | base64 blob (48 chars) | 50.0% | 0.0% | 0.0% |
 | mixed-case id (32 chars) | 98.0% | 0.0% | 0.0% |
 
 ### What the gaps mean
 
-- **`sk-` + letters (a CSS class or slug), 100% false alarms.** The rule for old-style OpenAI keys
-  (`sk-` + 10 or more letters and digits) is too loose. This is a known issue to fix.
 - **npm integrity hashes, base64 blobs, 32-character ids.** These are reported as "Possible secret", by design (see
   above). Lockfiles are skipped by name; the same hashes elsewhere are not.
 - **Twilio and Azure keys.** There is no rule for them in this package. The "Possible secret" category catches about
