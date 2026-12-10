@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A passphrase that happens to contain the word "password" is found again. Only values that
+  read as a field label ("Enter your password", "Hardcoded password") are skipped.
+- `PASS=…` at the start of a line (.env, shell) is reported as a password. `"PASS": "FAIL"` still is not.
+- A bare `sk-` key with no digits is found when it is 32+ characters, random-cased and does not read as CamelCase.
+  Most CamelCase class names are no longer reported; one built from many one-letter words can still be (see
+  LIMITATIONS.md).
+- Integrity hashes (exactly `sha256-` + 44, `sha384-` + 64 or `sha512-` + 88 characters, in lockfiles, `package.json`
+  copies and `<script integrity>`) are no longer reported as "Possible secret". A secret written in that shape is not
+  reported either: see LIMITATIONS.md.
+- Twilio account SIDs (`AC` + 32 hex) are never reported as "Possible secret": they are identifiers.
+- `redteam/evasion.mjs` refuses an adapter that reports no positions (such as the presence-scan adapter) instead of
+  printing a matrix in which everything "leaked".
+
+### Added
+- Rules for Twilio API keys (`SK` + 32 hex) and Azure storage account keys (`AccountKey=…`, spaces around `=`
+  allowed).
+
 ## 0.1.1 (2026-12-09)
 
 ### Documentation

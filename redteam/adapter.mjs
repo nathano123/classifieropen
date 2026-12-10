@@ -32,5 +32,6 @@ export async function loadAdapter(p = arg('--adapter', new URL('./adapters/sampl
     path: path.resolve(p),
     detect: async (t) => mod.detect(t),
     redact: mod.redact || defaultRedact,
+    reportsSpans: mod.reportsSpans !== false,
   };
 }

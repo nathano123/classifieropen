@@ -58,9 +58,9 @@ const POSITIVES = [
   ['Password key in config', { bare: () => `"db_password": "${pw()}"`, sentence: () => `the config has "db_password": "${pw()}" in it`, json: () => `{"db_password": "${pw()}", "port": 5432}`, env: () => `DB_PASSWORD=${pw()}` }, true],
   ['Generic secret (named)', () => `api_key = "${pick(ALNUM, 32)}"`, true],
   ['Email address', () => `${pick(LOW, 6)}.${pick(LOW, 7)}@${pick(LOW, 8)}.com`, true],
-  // Formats with no rule in redoubt-cli, kept in the table so the gaps show.
-  ['Twilio API key (no rule)', () => j('S', 'K') + pick(HEX, 32), false],
-  ['Azure storage key (no rule)', () => `AccountKey=${pick(ALNUM + '+/', 86)}==`, false],
+  ['Twilio API key', () => j('S', 'K') + pick(HEX, 32), true],
+  ['Azure storage key', () => `AccountKey=${pick(ALNUM + '+/', 86)}==`, true],
+  // Formats with no rule in redoubt-cli go here, marked false, so the gaps show in the table.
 ];
 
 const CONTEXTS = {
@@ -73,6 +73,8 @@ const CONTEXTS = {
 const uuid = () => [8, 4, 4, 4, 12].map((n) => pick(HEX, n)).join('-');
 const NEGATIVES = [
   ['UUID', uuid],
+  ['Twilio account SID', () => `TWILIO_ACCOUNT_SID=AC${pick(HEX, 32)}`],
+  ['CamelCase class sk-…', () => `class="sk-${['This', 'Is', 'A', 'Very', 'Long', 'Card', 'Title', 'Main', 'Nav', 'Item', 'Box', 'Row'].sort(() => pick(HEX, 1) < '8' ? -1 : 1).join('')}"`],
   ['git commit SHA', () => `commit ${pick(HEX, 40)}`],
   ['SHA-256 digest', () => `sha256:${pick(HEX, 64)}`],
   ['docker image digest', () => `image@sha256:${pick(HEX, 64)}`],
@@ -147,7 +149,7 @@ console.log('## Summary\n');
 console.log(`| | ${tools.map((t) => label[t]).join(' | ')} |\n|---|${tools.map(() => '---|').join('')}`);
 console.log(`| Found: secret formats redoubt-cli has rules for (${covered.size - 1} formats) | ${tools.map((t) => pct(sum(posIn.filter((s) => s.row !== emailRow), t), posIn.filter((s) => s.row !== emailRow).length)).join(' | ')} |`);
 console.log(`| Found: email addresses | ${tools.map((t) => pct(sum(pos.filter((s) => s.row === emailRow), t), pos.filter((s) => s.row === emailRow).length)).join(' | ')} |`);
-console.log(`| Found: formats without a redoubt-cli rule (${POSITIVES.length - covered.size}) | ${tools.map((t) => pct(sum(pos.filter((s) => !covered.has(s.row)), t), pos.filter((s) => !covered.has(s.row)).length)).join(' | ')} |`);
+if (POSITIVES.length > covered.size) console.log(`| Found: formats without a redoubt-cli rule (${POSITIVES.length - covered.size}) | ${tools.map((t) => pct(sum(pos.filter((s) => !covered.has(s.row)), t), pos.filter((s) => !covered.has(s.row)).length)).join(' | ')} |`);
 console.log(`| False alarms on look-alikes (${NEGATIVES.length} kinds) | ${tools.map((t) => pct(sum(neg, t), neg.length)).join(' | ')} |`);
 
 console.log('\n## Found, per format (all contexts)\n');
