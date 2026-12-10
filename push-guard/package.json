@@ -1,6 +1,6 @@
 {
   "name": "push-guard",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "push-guard: shows when API keys, passwords or secret files are about to be committed or pushed. Reports only.",
   "type": "module",
   "bin": {

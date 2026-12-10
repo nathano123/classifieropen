@@ -1,6 +1,6 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` as on `main` (to ship as 0.1.2), and can be reproduced from this repository.
+Everything on this page measures **this package**, `redoubt-cli` 0.1.2, and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 
 ```bash
