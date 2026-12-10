@@ -1,6 +1,6 @@
 {
   "name": "redoubt",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Secret guard for AI coding agents: shows when a prompt or tool call holds an API key, token, password, private key or email address. Reports only, never blocks. Runs locally, no network.",
   "author": {
     "name": "Nathan",
