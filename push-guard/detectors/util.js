@@ -38,11 +38,13 @@ const NON_SECRET_KEY_RE = new RegExp(`\\b(?:${NON_SECRET_KEY_NAMES.join('|')})\\
 export function isNearNonSecretKeyName(text, start, end, window = 40) {
   // Context only, never the token itself: a random value containing "...Hash..." must not downgrade itself.
   const context = text.slice(Math.max(0, start - window), start) + ' ' + text.slice(end, Math.min(text.length, end + 20));
-  const words = context
+  const split = context
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')
     .toLowerCase();
+  // Keep the unsplit form too: ETag splits to "e tag", and the name is etag.
+  const words = split + ' ' + context.replace(/[_-]+/g, ' ').toLowerCase();
   if (SECRET_KEY_RE.test(words)) return false;
   return NON_SECRET_KEY_RE.test(words);
 }

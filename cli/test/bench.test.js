@@ -21,3 +21,10 @@ test('evasion.mjs refuses an adapter that reports no positions', () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /reports no positions/);
 });
+
+test('labelled real-shaped set: all positives found, no false alarms', () => {
+  const labelled = path.join(path.dirname(BENCH), 'labelled.mjs');
+  const r = spawnSync(process.execPath, [labelled], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /22\/22 positives found, 0\/24 false alarms/);
+});

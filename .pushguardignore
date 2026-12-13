@@ -2,3 +2,4 @@
 push-guard/test/
 push-guard/playground/
 cli/test/
+redteam/labelled.mjs

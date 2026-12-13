@@ -19,20 +19,22 @@ financial details, or company-confidential text.
 Found with the red-team kit in [`redteam/`](../redteam/) against these rules (local run, 2026-12-03, synthetic
 values). Each of these hid at least some secrets:
 
-- invisible characters inside a value: zero-width characters, soft hyphens, direction marks, combining marks
-- look-alike characters: full-width forms, Cyrillic homoglyphs, non-Latin digits
-- characters separated by spaces or dots
-- encodings: base64, hex, URL encoding
-- reversing, ROT13, writing digits as words, splitting a value over two lines (some are still reported as a
-  "Possible secret", not reliably)
+- characters separated by spaces
+- encodings: hex and URL encoding (a whole value in base64 is usually still reported as a "Possible secret")
+- writing digits as words, splitting a value over two lines
+
+Invisible characters (zero-width, soft hyphens, direction marks), full-width forms and Cyrillic/Greek
+look-alike letters inside a value are normalised before scanning, so they no longer hide a key or a
+password label. Combining marks and dotted or reversed values are usually still reported, as a
+"Possible secret" rather than by name.
 
 Anyone, including an AI agent, who wants to get a value past the check can.
 
 ## Known gaps
 
 - **Long lines** (over 400 characters, for example minified code or a long one-line prompt): keys with a known prefix,
-  private key headers, connection strings, tokens and email addresses are still found; hardcoded passwords and
-  random-looking strings are not.
+  private key headers, connection strings, tokens, email addresses and named passwords are still found;
+  random-looking strings ("Possible secret") are not reported on minified-looking lines.
 - **Passwords** are found only next to words like `password =` or `secret:`. Two choices made against false alarms
   can miss one:
   - A value of two to six plain words that reads as a field label is skipped: it ends in "password" ("Hardcoded
@@ -59,10 +61,9 @@ Anyone, including an AI agent, who wants to get a value past the check can.
 - **Folders skipped:** `.git` and `node_modules`. Paths in `.pushguardignore` are skipped.
 - **Allow markers:** a line containing `push-guard:allow`, `gitleaks:allow` or `pragma: allowlist secret` is skipped
   by `scan`, the git hooks and CI (the agent hook ignores the marker).
-- **CI:** merge commits are not scanned, so something introduced while resolving a conflict is missed. At most 1,000
-  commits per run. GitHub shows only the first few annotations; the run summary lists all of them. A repository's
-  first commit is not scanned, because a range has to start at a commit: the first push to a new repository gets a
-  warning that nothing was checked. Run `npx redoubt-cli scan .` once to cover it.
+- **CI:** merge commits are scanned against their first parent, and a first push of the default branch is scanned
+  from the empty tree, root commit included. At most 1,000 commits per run. GitHub shows only the first few
+  annotations; the run summary lists all of them.
 
 ## The Claude Code hook
 
