@@ -165,11 +165,33 @@ function passwordLooksReal(rawValue, path) {
   return !CODE_VALUE.test(rawValue);
 }
 
+// Prefilter: a necessary condition for any finding below, so most lines skip the full detector suite.
+// Without it, per-line cost dominates on many-short-lines input (about 4.2 s per MB of "a\n" lines),
+// and padding a hook prompt with a few MB of tiny lines pushes it past the 10 s hook timeout, so a key
+// after the padding is never reported. Every detector needs one of these substrings (a vendor prefix,
+// a password/auth key word, "Basic", a connection-string "://", a JWT "eyJ") or a 24+ character
+// token run for the entropy detector. Lines under 10 characters cannot hold any finding (the shortest
+// is a short password pair); lines under 20 can only hold a password/auth pair, a Basic
+// credential, a connection string, or the shortest vendor formats (sk-live-/sk-test-, xox[baprs]-,
+// sk_live_), since every other format is at least 20 characters.
+const SHORT_COULD_MATCH = /pass|pwd|secret|basic|auth|:\/\//i;
+const SHORT_VENDOR = /sk-(?:live|test)-|xox[baprs]-|sk_live_/;
+const COULD_MATCH = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|ASIA|dapi|dop_v1_|pypi-|Basic|AKIA|AIza|gh[pousr]_|xox[baprs]-|eyJ|:\/\//;
+const COULD_MATCH_I = /pass|pwd|secret|basic|auth|aws_secret/i;
+const ENTROPY_RUN = /[A-Za-z0-9+\/_-]{24,}/;
+// The prefixes EXTRA_KEY_PATTERNS can start with (aws_secret_access_key is case-insensitive).
+const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret/i;
+function couldMatch(line) {
+  if (line.length < 10) return false;
+  if (line.length < 20) return SHORT_COULD_MATCH.test(line) || SHORT_VENDOR.test(line);
+  return COULD_MATCH.test(line) || COULD_MATCH_I.test(line) || ENTROPY_RUN.test(line);
+}
+
 // Scan one line of added code. Returns [{severity, kind, value}].
 //   severity "block": a secret -> ask before pushing
 //   severity "warn":  possible secret -> reported only
 export function scanLine(line, path = '') {
-  if (!line || line.length > 5000) return [];
+  if (!line || line.length > 5000 || !couldMatch(line)) return [];
   if (ALLOW_MARKER.test(line)) return [];
   const results = [];
   const taken = [];
@@ -181,7 +203,9 @@ export function scanLine(line, path = '') {
     results.push({ severity, kind, value: maskValue(value), start: s });
   };
 
-  for (const [kind, re] of EXTRA_KEY_PATTERNS) {
+  // Every extra vendor format is at least 24 characters (the shortest is sk_live_ plus 16)
+  // and starts with one of the EXTRA_TRIGGER prefixes.
+  if (line.length >= 24 && EXTRA_TRIGGER.test(line)) for (const [kind, re] of EXTRA_KEY_PATTERNS) {
     for (const m of line.matchAll(re)) {
       const value = m[1] ?? m[0];
       if (isPlaceholderBody(value.replace(EXTRA_PREFIX, ''))) continue;
@@ -200,40 +224,41 @@ export function scanLine(line, path = '') {
   }
 
   const noisy = NOISY_FILE.test(path);
-  // Minified / generated code: only trust the vendor-prefixed patterns.
+  // Minified / generated code: random-looking strings are normal there, so "Possible secret" is
+  // suppressed below. A named password or Basic credential is still a secret on a long line,
+  // minified or not, so those detectors always run.
   const minified = line.length > 400 && !/\s{2,}/.test(line.slice(0, 40));
 
-  if (!minified) {
-    if (line.includes('Basic')) for (const m of line.matchAll(BASIC_IN_TEXT)) {
-      const cred = basicCredential(m[1]);
-      if (!cred || KNOWN_FAKE.test(cred)) continue;
-      const s = m.index + m[0].length - m[1].length;
-      add('block', 'Basic auth password', s, s + m[1].length, m[1]);
+  if (line.includes('Basic')) for (const m of line.matchAll(BASIC_IN_TEXT)) {
+    const cred = basicCredential(m[1]);
+    if (!cred || KNOWN_FAKE.test(cred)) continue;
+    const s = m.index + m[0].length - m[1].length;
+    add('block', 'Basic auth password', s, s + m[1].length, m[1]);
+  }
+  // A KV finding needs a password/auth key word as well as the ":" or "=".
+  if ((line.includes(':') || line.includes('=')) && /pass|pwd|basic|auth/i.test(line)) for (const m of line.matchAll(KV_RE)) {
+    const key = m[1];
+    const quoted = m[2] ?? m[3];
+    const v = (quoted ?? m[4]).trim();
+    const s = m.index + m[0].length - (quoted !== undefined ? quoted.length + 1 : m[4].length) + (quoted ?? m[4]).indexOf(v);
+    if (BASIC_KEY.test(key)) {
+      const b = v.replace(/^Basic\s+/i, '');
+      const cred = basicCredential(b);
+      if (cred && !KNOWN_FAKE.test(cred)) add('block', 'Basic auth password', s + v.length - b.length, s + v.length, b);
+      continue;
     }
-    if (line.includes(':') || line.includes('=')) for (const m of line.matchAll(KV_RE)) {
-      const key = m[1];
-      const quoted = m[2] ?? m[3];
-      const v = (quoted ?? m[4]).trim();
-      const s = m.index + m[0].length - (quoted !== undefined ? quoted.length + 1 : m[4].length) + (quoted ?? m[4]).indexOf(v);
-      if (BASIC_KEY.test(key)) {
-        const b = v.replace(/^Basic\s+/i, '');
-        const cred = basicCredential(b);
-        if (cred && !KNOWN_FAKE.test(cred)) add('block', 'Basic auth password', s + v.length - b.length, s + v.length, b);
-        continue;
-      }
-      const words = keyWords(key);
-      if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
-      // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
-      if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
-      if (!passwordShaped(v)) continue;
-      if (isPasswordLabel(v)) continue;
-      if (quoted === undefined) {
-        // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
-        const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
-        if (!envStyle && !passwordLooksReal(v, path)) continue;
-      }
-      add('block', 'Hardcoded password', s, s + v.length, v);
+    const words = keyWords(key);
+    if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
+    // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
+    if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
+    if (!passwordShaped(v)) continue;
+    if (isPasswordLabel(v)) continue;
+    if (quoted === undefined) {
+      // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
+      const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
+      if (!envStyle && !passwordLooksReal(v, path)) continue;
     }
+    add('block', 'Hardcoded password', s, s + v.length, v);
   }
 
   // Subresource-integrity hashes (sha512-<base64>, in package-lock.json, yarn.lock and <script integrity=...>) are
@@ -244,14 +269,22 @@ export function scanLine(line, path = '') {
     ...(line.includes('sha') ? line.matchAll(/\b(?:sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+/=])/g) : []),
     ...(line.includes('AC') ? line.matchAll(/\bAC[0-9a-f]{32}\b/g) : []),
   ].map((m) => [m.index, m.index + m[0].length]);
-  for (const f of detectSecrets(line)) {
+  // Only the detector groups whose necessary substring is present (see couldMatch).
+  const only = {
+    vendor: /AKIA|AIza|sk[-_]|gh[pousr]_|xox[baprs]-/.test(line),
+    privateKey: line.includes('PRIVATE KEY'),
+    connection: line.includes('://'),
+    jwt: line.includes('eyJ'),
+    pwContext: /password|pwd|passwd|secret/i.test(line),
+    entropy: ENTROPY_RUN.test(line),
+  };
+  for (const f of detectSecrets(line, only)) {
     const value = line.slice(f.start, f.end);
     if (f.confidence !== 'high' && notSecret.some(([a, b]) => f.start < b && f.end > a)) continue;
     const label = ENGINE_SUBTYPE_LABELS[f.subtype] || f.subtype;
     if (f.subtype === 'password') {
       // f.start points at the value; the regex stops at whitespace, so a quoted
       // value whose closing quote is missing is prose ('Possible password ...').
-      if (minified) continue;
       const bare = trimValue(value);
       const q = value[0];
       if (/["'`]/.test(q) && !value.slice(1).includes(q)) continue;
