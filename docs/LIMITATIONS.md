@@ -16,17 +16,17 @@ financial details, or company-confidential text.
 
 ## Ways to get past it
 
-Found with the red-team kit in [`redteam/`](../redteam/) against these rules (local run, 2026-12-03, synthetic
-values). Each of these hid at least some secrets:
+Found with the red-team kit in [`redteam/`](../redteam/) against these rules (local runs, 2026-12-03 and 2026-12-13,
+synthetic values, four key types). Each of these hid at least some secrets:
 
-- characters separated by spaces
-- encodings: hex and URL encoding (a whole value in base64 is usually still reported as a "Possible secret")
+- combining marks (accents) added to characters, and non-Latin digits (Arabic-Indic and others)
+- characters separated by spaces or dots
+- encodings: hex and URL encoding hide every key tried. Base64, reversing and ROT13 hide short keys such as AWS key
+  ids; longer ones are usually still reported, as a "Possible secret" rather than by name
 - writing digits as words, splitting a value over two lines
 
-Invisible characters (zero-width, soft hyphens, direction marks), full-width forms and Cyrillic/Greek
-look-alike letters inside a value are normalised before scanning, so they no longer hide a key or a
-password label. Combining marks and dotted or reversed values are usually still reported, as a
-"Possible secret" rather than by name.
+Zero-width characters, soft hyphens, direction marks, full-width forms and Cyrillic/Greek look-alike letters inside a
+value are normalised before scanning, so they no longer hide a key or a password label.
 
 Anyone, including an AI agent, who wants to get a value past the check can.
 
@@ -40,9 +40,18 @@ Anyone, including an AI agent, who wants to get a value past the check can.
   - A value of two to six plain words that reads as a field label is skipped: it ends in "password" ("Hardcoded
     password", "Your password here") or starts with a word like "Enter", "Confirm", "Your" or "Wrong". A passphrase
     that is written like a label ("Enter the dragon") is missed.
+  - A key named exactly `PWD` is the shell's working directory, not a password, and is skipped. `pwd`, `db_pwd` count.
   - A key named only `PASS` counts only in an upper-case `PASS=value` assignment at the start of a line (.env,
     shell, `export`), not in `"PASS": "…"`, which is usually a test result, nor in lower-case `pass=` or after
     another command (`env PASS=… run`). `DB_PASS`, `SMTP_PASS` and the like always count.
+- **Secret-named values** (`api_key`, `access_token`, `client_secret`, `signing_key` and the like) are reported when
+  the value is a literal of 8 or more characters. A value made only of words, version tags and short numbers is
+  taken for a name or a message and skipped: `'access_token'`, `'x-goog-api-key'`, `"client_secret_basic"`,
+  `"Your token has expired."`. A real secret written that way (a passphrase under `api_key`) is missed; under a
+  password key it is still found. A letters-only value under such a name is skipped too.
+- **Mailgun and WooCommerce keys** (`key-` plus 32 hex, `ck_` / `cs_` plus 40 hex) are reported only with the vendor's
+  name or a key name on the same line (`MAILGUN_API_KEY=`, `consumer_secret:`), because ids use the same shapes
+  (`cache-key-<md5>`). A bare one is missed.
 - **Bare `sk-` keys** need 20 or more characters mixing digits and letters, or, with no digit, 32 or more characters
   of which a quarter to three quarters are upper case and which does not read as CamelCase. A letters-only key
   with almost no upper case, or one that happens to read as CamelCase (about 3 to 6% of random ones), is missed.
@@ -50,7 +59,8 @@ Anyone, including an AI agent, who wants to get a value past the check can.
 - **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): any random-looking string is reported as "Possible
   secret", on purpose, so mixed-case ids and base64 blobs are reported too (almost all 32-character mixed-case ids
   and about half of 48-character base64 blobs in the benchmark). Integrity hashes are not: a value of exactly a
-  digest's length after `sha256-`, `sha384-` or `sha512-`. **That is also a hiding place:** a secret of an unknown
+  digest's length after `sha256-`, `sha384-` or `sha512-`, and HTTP public-key pins (`pin-sha256="` plus 43 characters
+  and `=`). **That is also a hiding place:** a secret of an unknown
   format, written as `sha512-` plus 86 characters and `==`, is not reported. Keys with a known prefix are still
   found inside it.
 - **Formats with no rule** (many vendors that gitleaks covers) are found only when they look random enough to be a

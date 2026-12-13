@@ -60,16 +60,28 @@ const POSITIVES = [
   ['Email address', () => `${pick(LOW, 6)}.${pick(LOW, 7)}@${pick(LOW, 8)}.com`, true],
   ['Twilio API key', () => j('S', 'K') + pick(HEX, 32), true],
   ['Azure storage key', () => `AccountKey=${pick(ALNUM + '+/', 86)}==`, true],
-  ['Key with invisible/look-alike chars', () => j('sk-', '\u200b', 'ant-', 'api03-') + pick(ALNUM + '_-', 40), true],
   ['Shopify token', () => j('shp', 'at_') + pick(HEX, 32), true],
-  ['Mailgun key', () => j('key', '-') + pick(HEX, 32), true],
+  // Mailgun and WooCommerce bodies are bare hex after prefixes ids also use; the rules need the vendor's or a key's name
+  // on the line, so the samples carry the name they sit next to in real config.
+  ['Mailgun key', { bare: () => `MAILGUN_API_KEY=${j('key', '-')}${pick(HEX, 32)}`, sentence: () => `the mailgun key is ${j('key', '-')}${pick(HEX, 32)} for now`, json: () => `{"mailgun": {"api_key": "${j('key', '-')}${pick(HEX, 32)}"}}`, env: () => `MAILGUN_KEY=${j('key', '-')}${pick(HEX, 32)}` }, true],
   ['Supabase token', () => j('sbp', '_') + pick(HEX, 40), true],
   ['OpenRouter key', () => j('sk-or', '-v1-') + pick(HEX, 64), true],
   ['Atlassian token', () => j('ATAT', 'T3xFfGF0') + pick(ALNUM + '_-', 180), true],
   ['Airtable token', () => j('pat') + pick(ALNUM, 14) + '.' + pick(HEX, 64), true],
-  ['WooCommerce key', () => j('c', 'k_') + pick(HEX, 40), true],
+  ['WooCommerce key', { bare: () => `WC_CONSUMER_KEY=${j('c', 'k_')}${pick(HEX, 40)}`, sentence: () => `our woocommerce consumer key is ${j('c', 'k_')}${pick(HEX, 40)}`, json: () => `{"woocommerce": {"consumer_secret": "${j('c', 's_')}${pick(HEX, 40)}"}}`, env: () => `WOOCOMMERCE_CONSUMER_SECRET=${j('c', 's_')}${pick(HEX, 40)}` }, true],
   ['age secret key', () => j('AGE-SECRET', '-KEY-1') + pick('QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L', 58), true],
   // Formats with no rule in redoubt-cli go here, marked false, so the gaps show in the table.
+];
+
+// Disguises, not formats: reported on their own line, outside the format count.
+const DISGUISED = [
+  ['Key with invisible/look-alike chars', () => {
+    const key = j('gh', 'p_') + pick(ALNUM, 36);
+    const n = Number('0x' + pick(HEX, 2)) % 3;
+    if (n === 0) return key.slice(0, 8) + '\u200b' + key.slice(8); // zero-width space
+    if (n === 1) return key.replace(/a/g, '\u0430').replace(/o/g, '\u043e'); // Cyrillic look-alikes
+    return key.replace(/[!-~]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)); // full-width forms
+  }, true],
 ];
 
 const CONTEXTS = {
@@ -103,6 +115,10 @@ const NEGATIVES = [
   // The same random shapes with a name that says what they are: context should silence "Possible secret".
   ['id in context', () => [`user_id = "${pick(ALNUM, 32)}"`, `requestId: "${pick(ALNUM, 32)}"`, `build_id="${pick(ALNUM, 32)}"`, `{"session_id": "${pick(ALNUM, 32)}"}`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
   ['secret-named id/url', () => [`api_key_id = "${pick(ALNUM, 16)}"`, `token_url = "https://auth.test/token"`, `secret_name = "prod-${pick(LOW, 6)}-credentials"`, `cache_key = "user-${pick(LOW, 6)}-v2"`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
+  // Names that sound secret, holding identifiers, header names, storage keys or messages.
+  ['secret-named name or message', () => [`const ACCESS_TOKEN_KEY = '${pick(LOW, 6)}_token';`, `apiKeyHeader: 'x-${pick(LOW, 5)}-api-key',`, `token_endpoint_auth_method: "client_secret_basic"`, `"token_expired": "Your ${pick(LOW, 6)} token has expired. Please sign in again.",`, `secret_store: "${pick(LOW, 5)}-secrets-manager"`, `access_token_cookie: "__Host-${pick(LOW, 6)}-token"`][Math.floor(Number('0x' + pick(HEX, 2)) % 6)]],
+  ['hex cache key / id with a vendor prefix', () => [`const k = \`cache-${j('key', '-')}${pick(HEX, 32)}\`;`, `redis.get("session:${j('key', '-')}${pick(HEX, 32)}")`, `id: ${j('c', 's_')}${pick(HEX, 40)}`][Math.floor(Number('0x' + pick(HEX, 2)) % 3)]],
+  ['public-key pin', () => `Public-Key-Pins: max-age=0; pin-sha256="${pick(ALNUM + '+/', 43)}="`],
   ['hash in context', () => [`hash = "${pick(ALNUM, 32)}"`, `etag: "${pick(ALNUM + '+/', 48)}"`, `checksum="${pick(ALNUM, 40)}"`, `fingerprint: "${pick(ALNUM, 32)}"`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
 ];
 
@@ -111,6 +127,11 @@ const samples = []; // {kind: 'pos'|'neg', row, ctx, text}
 for (const [name, g] of POSITIVES) {
   for (const [ctx, wrap] of Object.entries(CONTEXTS)) {
     for (let i = 0; i < N; i++) samples.push({ kind: 'pos', row: name, ctx, text: typeof g === 'function' ? wrap(g()) : g[ctx]() });
+  }
+}
+for (const [name, g] of DISGUISED) {
+  for (const [ctx, wrap] of Object.entries(CONTEXTS)) {
+    for (let i = 0; i < N; i++) samples.push({ kind: 'disguised', row: name, ctx, text: wrap(g()) });
   }
 }
 for (const [name, g] of NEGATIVES) for (let i = 0; i < 2 * N; i++) samples.push({ kind: 'neg', row: name, text: g() });
@@ -162,6 +183,8 @@ console.log('## Summary\n');
 console.log(`| | ${tools.map((t) => label[t]).join(' | ')} |\n|---|${tools.map(() => '---|').join('')}`);
 console.log(`| Found: secret formats redoubt-cli has rules for (${covered.size - 1} formats) | ${tools.map((t) => pct(sum(posIn.filter((s) => s.row !== emailRow), t), posIn.filter((s) => s.row !== emailRow).length)).join(' | ')} |`);
 console.log(`| Found: email addresses | ${tools.map((t) => pct(sum(pos.filter((s) => s.row === emailRow), t), pos.filter((s) => s.row === emailRow).length)).join(' | ')} |`);
+const dis = samples.filter((s) => s.kind === 'disguised');
+console.log(`| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | ${tools.map((t) => pct(sum(dis, t), dis.length)).join(' | ')} |`);
 if (POSITIVES.length > covered.size) console.log(`| Found: formats without a redoubt-cli rule (${POSITIVES.length - covered.size}) | ${tools.map((t) => pct(sum(pos.filter((s) => !covered.has(s.row)), t), pos.filter((s) => !covered.has(s.row)).length)).join(' | ')} |`);
 console.log(`| False alarms on look-alikes (${NEGATIVES.length} kinds) | ${tools.map((t) => pct(sum(neg, t), neg.length)).join(' | ')} |`);
 

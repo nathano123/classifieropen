@@ -92,18 +92,20 @@ Measured on this package, on a synthetic corpus anyone can regenerate (`node red
 gitleaks 8.30.1 run on the same samples for comparison. Synthetic values test whether a format is covered, not
 real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| | redoubt-cli (unreleased) | gitleaks 8.30.1 (previous corpus) |
+| | redoubt-cli (unreleased) | gitleaks 8.30.1 |
 |---|---|---|
-| Found: the 35 secret formats in the corpus | 100.0% | 87.9% of 26 |
+| Found: the 34 secret formats in the corpus | 100.0% | 80.5% |
 | Found: email addresses | 100% | 0% (not in its scope) |
-| False alarms on 22 kinds of look-alikes (hashes, ids, placeholders) | 6.6% | 0.0% of 19 |
-| Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms | not measured |
+| Found: a key hidden with zero-width, Cyrillic or full-width characters | 100% | 8.5% |
+| False alarms on 25 kinds of look-alikes (hashes, ids, placeholders, names) | 5.8% | 0.0% |
+| Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms (0.1.2) | not measured |
 
 **The trade-off is deliberate.** redoubt-cli reports any random-looking string as "Possible secret", so a key in a
 format it has no rule for is still seen. That category causes all of its false alarms on this corpus: without it,
-they drop to 0%. The corpus has 35 formats; the gitleaks column was measured on the previous 26-format corpus and has not been rerun. gitleaks covers many
-more vendor formats and is the better choice when a false alarm costs you a failed build. redoubt-cli only reports,
-so it leans the other way.
+they drop to 0%. Most of them are 32-character mixed-case ids and base64 blobs, which it cannot tell apart from an
+unknown key. Several of the 34 formats were added because they have hex or lower-case bodies no entropy check can
+see, and gitleaks has no default rule for some of them; it covers many more vendor formats than this package and is
+the better choice when a false alarm costs you a failed build. redoubt-cli only reports, so it leans the other way.
 
 **It misses things.** Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md): rules only, known ways to get past it, formats it
 does not read.

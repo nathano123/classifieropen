@@ -108,13 +108,23 @@ function commitsToPush(remote, localSha, remoteSha) {
   return git(['rev-list', localSha, '--not', remote ? `--remotes=${remote}` : '--remotes']).split('\n').filter(Boolean);
 }
 
+// One commit's diff. A merge commit is diffed with --remerge-diff (git 2.36+): only what the merge changed compared
+// with git's own automatic merge, so a clean merge shows nothing and merging main into a branch does not re-report
+// main's changes. Older git: a merge commit shows nothing.
+let remergeDiff = true;
+function showCommit(sha, args) {
+  if (remergeDiff) { try { return git(['show', '--remerge-diff', ...args, sha]); } catch { remergeDiff = false; } }
+  const merge = git(['rev-list', '--parents', '-n', '1', sha]).trim().split(' ').length > 2;
+  return merge ? '' : git(['show', ...args, sha]);
+}
+
 function scanCommits(commits, rules, opts = {}) {
   const seen = new Set();
   const findings = [];
   for (const sha of commits.slice(0, MAX_COMMITS)) {
-    const patch = git(['show', '-m', '--first-parent', '--format=', '--unified=0', '--no-color', '--no-ext-diff', '--no-renames', '--diff-filter=AM', sha]);
+    const patch = showCommit(sha, ['--format=', '--unified=0', '--no-color', '--no-ext-diff', '--no-renames', '--diff-filter=AM']);
     scanAdded(addedLinesFromPatch(patch), rules, sha.slice(0, 7), seen, findings, opts);
-    const names = git(['show', '-m', '--first-parent', '--format=', '--name-only', '--no-renames', '--diff-filter=AM', sha]).split('\n');
+    const names = showCommit(sha, ['--format=', '--name-only', '--no-renames', '--diff-filter=AM']).split('\n');
     scanFileNames(names, rules, sha.slice(0, 7), seen, findings, opts);
   }
   return findings;

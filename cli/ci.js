@@ -11,18 +11,28 @@ import { loadIgnore, render } from './scan.js';
 const MAX_COMMITS = 1000;
 const git = (args, cwd) => execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 
+let remergeDiff = true;
+// One commit's diff: with --remerge-diff where git has it; without it, a merge commit shows nothing.
+function showCommit(run, merge) {
+  if (remergeDiff) { try { return run(['--remerge-diff']); } catch { remergeDiff = false; } }
+  return merge() ? '' : run([]);
+}
+const isMerge = (sha, cwd) => git(['rev-list', '--parents', '-n', '1', sha, '--'], cwd).trim().split(' ').length > 2;
+
 export function scanRange(range, cwd = process.cwd(), warn = () => {}) {
   if (!range || range.startsWith('-')) throw new Error('bad range');
   const root = git(['rev-parse', '--show-toplevel'], cwd).trim();
   const rules = loadIgnore(root, warn);
   const ignored = (file) => rules.some((re) => re.test(file));
-  // Merge commits included: a secret added by the merge itself (an "evil merge") is in no branch commit.
-  // -m --first-parent diffs a merge against its first parent; lines also added by branch commits are deduped.
+  // Merge commits included: a secret added by the merge itself (an "evil merge", or a conflict resolution) is in no
+  // branch commit. --remerge-diff shows only what the merge changed compared with git's own automatic merge, so a
+  // clean merge shows nothing, and merging main into a branch does not re-report everything main changed.
+  // Git older than 2.36 has no --remerge-diff: merge commits are then skipped, as before.
   // A range from the empty tree (4b825dc...) scans a first push, root commit included.
   const commits = git(['rev-list', range, '--'], root).split('\n').filter(Boolean);
   const items = [];
   const seen = new Set(); // the same added line in two commits is one item
-  const show = (sha, ...extra) => git(['show', '-m', '--first-parent', '--format=', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-filter=AM', ...extra, sha, '--'], root);
+  const show = (sha, ...extra) => showCommit((flags) => git(['show', ...flags, '--format=', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-filter=AM', ...extra, sha, '--'], root), () => isMerge(sha, root));
   for (const sha of commits.slice(0, MAX_COMMITS)) {
     const commit = sha.slice(0, 7);
     for (const { file, line, text } of addedLinesFromPatch(show(sha, '--unified=0'))) {

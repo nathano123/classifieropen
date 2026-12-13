@@ -13,11 +13,11 @@ test('hex-bodied vendor tokens are found', () => {
   for (const line of [
     j('shp', 'at_', HEX32),
     j('shp', 'ss_', HEX32),
-    j('key', '-', HEX32),
+    j('MAILGUN_API_KEY=', 'key', '-', HEX32),
     j('sbp', '_', HEX32, '01234567'),
     j('sk-or', '-v1-', HEX32, HEX32),
-    j('c', 'k_', HEX32, '01234567'),
-    j('c', 's_', HEX32, '01234567'),
+    j('WC_CONSUMER_KEY=', 'c', 'k_', HEX32, '01234567'),
+    j('woocommerce secret: ', 'c', 's_', HEX32, '01234567'),
     j('pat', 'Ab3dEf6hIjKlMn', '.', HEX32, HEX32),
     j('pat', '-na1-12345678-1234-1234-1234-', '0123456789ab'),
     j('NRA', 'K-', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1'),
@@ -36,5 +36,8 @@ test('look-alikes with the same prefixes are not reported', () => {
     'the key-rotation policy is documented here',
     j('sbp', '_', 'short'),
     'oauth: the flow starts with a redirect',
+    // Mailgun and WooCommerce bodies are bare hex after prefixes ids also use: these need context.
+    j('cache-', 'key', '-', HEX32),
+    j('id: ', 'c', 's_', HEX32, '01234567'),
   ]) assert.deepEqual(cats(line), [], line);
 });

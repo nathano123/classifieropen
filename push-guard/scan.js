@@ -27,7 +27,9 @@ const EXTRA_KEY_PATTERNS = [
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
   // Distinctive prefixes whose bodies are hex or lower-case, so the entropy detector cannot see them.
   ['Shopify token', /\bshp(?:at|ss|ca|pa)_[0-9a-f]{32}\b/g],
-  ['Mailgun key', /\bkey-[0-9a-f]{32}\b/g],
+  // Mailgun and WooCommerce bodies are bare hex after a short prefix that ids also use (cache-key-<md5>, cs_<sha1>),
+  // so these two also need the vendor's name or a key name on the line (CONTEXT_REQUIRED below).
+  ['Mailgun key', /(?<![\w.:/-])key-[0-9a-f]{32}\b/g],
   ['Supabase token', /\bsbp_[0-9a-f]{40}\b/g],
   ['OpenRouter key', /\bsk-or-v1-[0-9a-f]{64}\b/g],
   ['Atlassian token', /\bATATT[A-Za-z0-9_=-]{100,}/g],
@@ -40,6 +42,11 @@ const EXTRA_KEY_PATTERNS = [
   ['Twitch OAuth token', /\boauth:[a-z0-9]{30}\b/g],
   ['Meta access token', /\bEAAB[A-Za-z0-9]{50,}/g],
 ];
+
+const CONTEXT_REQUIRED = {
+  'Mailgun key': /mailgun|\bmg[_-]|api[_-]?key|apikey|private[_-]?key/i,
+  'WooCommerce key': /woo|\bwc[_-]|consumer[_-]?(?:key|secret)/i,
+};
 
 // --- vendor formats whose prefix is shared with ordinary words or hex ids: the body must also look random
 // [kind, regex, prefix length, minimum Shannon entropy of the body]
@@ -114,8 +121,21 @@ function secretValueShaped(v) {
   if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return false;
   if (/^(.)\1+$/.test(v)) return false;
   if (/^[A-Za-z][A-Za-z /]*$/.test(v)) return false; // a display label: api_key: 'API key / token'
+  if (wordLike(v)) return false;
   return passwordShaped(v) || v.length >= 12;
 }
+
+// Made of plain words, version tags and short numbers: an identifier, a header or storage-key name, a label or a
+// message (ACCESS_TOKEN_KEY = 'access_token', 'x-goog-api-key', 'client_secret_basic', "Your token has expired."),
+// not secret material. A part counts as a word if it is short, or long but pronounceable (vowels, no long consonant
+// run): random letters rarely are.
+const readsAsWord = (p) => { const vowels = (p.match(/[aeiouy]/gi) || []).length / p.length; return vowels >= 0.3 && !/[^aeiouy]{5}/i.test(p); };
+function wordLike(v) {
+  const parts = v.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_.\-/:=,;!?'"`()[\]{}<>@#&*+|]+/).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => /^[vV]?\d{1,4}$/.test(p) || (/^[A-Za-z]+$/.test(p) && (p.length <= 12 || readsAsWord(p))));
+}
+// A secret-named value: an API key or token by name, otherwise a password-like secret (client_secret, signing key).
+const API_NAME_WORDS = new Set(['api', 'apikey', 'token', 'access', 'consumer']);
 
 // base64 of "user:password" (printable, a colon, a password of 3+ characters)
 function basicCredential(v) {
@@ -262,6 +282,7 @@ export function scanLine(line, path = '') {
   if (line.length >= 24 && EXTRA_TRIGGER.test(line)) for (const [kind, re] of EXTRA_KEY_PATTERNS) {
     for (const m of line.matchAll(re)) {
       const value = m[1] ?? m[0];
+      if (CONTEXT_REQUIRED[kind] && !CONTEXT_REQUIRED[kind].test(line)) continue;
       if (isPlaceholderBody(value.replace(EXTRA_PREFIX, ''))) continue;
       const s = m.index + m[0].length - value.length;
       add('block', kind, s, s + value.length, value);
@@ -307,7 +328,11 @@ export function scanLine(line, path = '') {
     if (!passwordNamed && !namedSecret) continue;
     // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
     if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
+    if (/^(?:password|passwd|passphrase|pwd|pass|secret|token)$/i.test(v)) continue; // a label: password:"Password"
+    if (key === 'PWD') continue; // the shell's working directory (Emscripten and shell env dumps), not a password
     if (namedSecret ? !secretValueShaped(v) : !passwordShaped(v)) continue;
+    // A value in a known vendor format is named by its vendor rule below, not as a generic secret.
+    if (namedSecret && detectSecrets(v, { vendor: true }).length) continue;
     if (isPasswordLabel(v)) continue;
     if (quoted === undefined) {
       // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
@@ -317,7 +342,8 @@ export function scanLine(line, path = '') {
       if (!envStyle && /^[!~]|[()&|<>]/.test(v)) continue; // an expression: passwordNamed = words.some(...)
       if (!envStyle && !passwordLooksReal(v, path)) continue;
     }
-    add('block', namedSecret ? 'Hardcoded secret' : 'Hardcoded password', s, s + v.length, v);
+    const kind = !namedSecret ? 'Hardcoded password' : words.some((w) => API_NAME_WORDS.has(w)) ? 'Hardcoded API key or token' : 'Hardcoded password or secret';
+    add('block', kind, s, s + v.length, v);
   }
 
   // Subresource-integrity hashes (sha512-<base64>, in package-lock.json, yarn.lock and <script integrity=...>) are
@@ -327,6 +353,8 @@ export function scanLine(line, path = '') {
   const notSecret = [
     ...(line.includes('sha') ? line.matchAll(/\b(?:sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+/=])/g) : []),
     ...(line.includes('AC') ? line.matchAll(/\bAC[0-9a-f]{32}\b/g) : []),
+    // HTTP public-key pins (pin-sha256="<base64 of a SHA-256>"): a public hash, exact length only.
+    ...(line.includes('-sha256') ? line.matchAll(/\bping?-sha256\s?[=:]\s?["']?[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])/g) : []),
   ].map((m) => [m.index, m.index + m[0].length]);
   // Only the detector groups whose necessary substring is present (see couldMatch).
   const only = {
@@ -348,6 +376,12 @@ export function scanLine(line, path = '') {
       const q = value[0];
       if (/["'`]/.test(q) && !value.slice(1).includes(q)) continue;
       if (/^(password|passwd|pwd|secret|pass)$/i.test(bare)) continue; // a label, not a value
+      // The regex stops at whitespace, not at the closing quote: judge the quoted string itself.
+      const inner = /["'`]/.test(q) ? value.slice(1, value.indexOf(q, 1)) : bare;
+      if (/^(?:password|passwd|passphrase|pwd|pass|secret)$/i.test(inner) || isPasswordLabel(inner)) continue;
+      if (/(?<![\w-])["']?PWD["']?\s*[:=]\s*$/.test(line.slice(Math.max(0, f.start - 12), f.start))) continue; // working directory
+      // Next to "secret" (not "password"), a value made of words is a name or a message: ReactPropTypesSecret = '...'.
+      if (!/pass|pwd/i.test(line.slice(Math.max(0, f.start - 30), f.start)) && wordLike(inner)) continue;
       if (passwordLooksReal(value, path)) add('block', label, f.start, f.end, trimValue(value));
       continue;
     }
