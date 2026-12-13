@@ -1,6 +1,7 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` 0.1.2, and can be reproduced from this repository.
+Everything on this page measures **this package**, `redoubt-cli` as on this branch (unreleased; the 0.1.2 numbers are
+in the `v0.1.2` tag), and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 
 ```bash
@@ -8,7 +9,7 @@ node redteam/bench.mjs                # redoubt-cli only, nothing to install
 node redteam/bench.mjs --gitleaks     # also gitleaks, if it is on your PATH
 ```
 
-Measured 2026-12-09, Node 22, macOS.
+Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 
 ## How to read the accuracy numbers
 
@@ -24,15 +25,19 @@ Measured 2026-12-09, Node 22, macOS.
     its false alarms come from, so a second column shows the numbers without it.
   - gitleaks covers many more vendor formats than this package and aims for few false alarms. It does not look for
     email addresses.
-- **There is no real-world, hand-labelled measurement yet.**
+- **There is no real-world measurement yet.** `node redteam/labelled.mjs` runs a small hand-labelled set of
+  real-shaped, still synthetic, snippets: a regression net, not an accuracy claim.
+- **The overall false-alarm rate depends on which look-alikes are in the corpus.** Adding kinds the rules already
+  handle lowers it without changing anything else. Read the per-look-alike table, not only the summary.
 
 ## Accuracy: summary
 
 | | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| Found: secret formats redoubt-cli has rules for (26 formats) | 99.9% | 96.0% | 87.9% |
+| Found: secret formats redoubt-cli has rules for (34 formats) | 100.0% | 97.7% | 80.5% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
-| False alarms on look-alikes (19 kinds) | 7.8% | 0.0% | 0.0% |
+| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | 100.0% | 100.0% | 8.5% |
+| False alarms on look-alikes (25 kinds) | 5.8% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -61,19 +66,27 @@ Measured 2026-12-09, Node 22, macOS.
 | Postgres URL with password | 100.0% | 100.0% | 0.0% |
 | Password in code (quoted) | 100.0% | 100.0% | 0.0% |
 | Password key in config | 100.0% | 100.0% | 0.0% |
-| Generic secret (named) | 98.8% | 0.0% | 99.8% |
+| Generic secret (named) | 98.8% | 25.0% | 99.8% |
 | Email address | 100.0% | 100.0% | 0.0% |
 | Twilio API key | 100.0% | 100.0% | 100.0% |
 | Azure storage key | 100.0% | 100.0% | 93.5% |
+| Shopify token | 100.0% | 100.0% | 100.0% |
+| Mailgun key | 100.0% | 100.0% | 74.8% |
+| Supabase token | 100.0% | 100.0% | 0.0% |
+| OpenRouter key | 100.0% | 100.0% | 0.0% |
+| Atlassian token | 100.0% | 100.0% | 100.0% |
+| Airtable token | 100.0% | 100.0% | 0.0% |
+| WooCommerce key | 100.0% | 100.0% | 75.0% |
+| age secret key | 100.0% | 100.0% | 100.0% |
 
 ## Found, per context (formats redoubt-cli has rules for)
 
 | Context | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| bare | 100.0% | 96.2% | 84.6% |
-| sentence | 100.0% | 96.0% | 84.5% |
-| json | 99.8% | 96.2% | 84.7% |
-| env | 100.0% | 96.1% | 84.9% |
+| bare | 100.0% | 99.9% | 79.5% |
+| sentence | 100.0% | 96.9% | 73.7% |
+| json | 99.9% | 97.1% | 79.6% |
+| env | 100.0% | 97.0% | 79.8% |
 
 ## False alarms, per look-alike
 
@@ -96,14 +109,25 @@ Measured 2026-12-09, Node 22, macOS.
 | documentation email | 0.0% | 0.0% | 0.0% |
 | placeholder key | 0.0% | 0.0% | 0.0% |
 | CSS class sk-… | 0.0% | 0.0% | 0.0% |
-| base64 blob (48 chars) | 48.0% | 0.0% | 0.0% |
-| mixed-case id (32 chars) | 99.5% | 0.0% | 0.0% |
+| base64 blob (48 chars) | 47.0% | 0.0% | 0.0% |
+| mixed-case id (32 chars) | 97.5% | 0.0% | 0.0% |
+| id in context | 0.0% | 0.0% | 0.0% |
+| secret-named id/url | 0.0% | 0.0% | 0.0% |
+| secret-named name or message | 0.0% | 0.0% | 0.0% |
+| hex cache key / id with a vendor prefix | 0.0% | 0.0% | 0.0% |
+| public-key pin | 0.0% | 0.0% | 0.0% |
+| hash in context | 0.0% | 0.0% | 0.0% |
 
 ### What the gaps mean
 
 - **Base64 blobs and 32-character mixed-case ids.** These are reported as "Possible secret", by design (see above):
   a random-looking string with no vendor prefix cannot be told apart from an unknown key. This is the noise you will
   see most. Integrity hashes (`sha512-…`) are recognised and not reported.
+- **A key with invisible or look-alike characters** (zero-width, Cyrillic look-alikes, full-width forms) is a disguise,
+  not a format, so it has its own line. Other disguises still work: see [LIMITATIONS.md](LIMITATIONS.md).
+- **Mailgun and WooCommerce keys** are bare hex after prefixes that ids also use, so the rules need the vendor's name or
+  a key name on the line, and the samples carry one. A bare `key-` plus 32 hex characters with no such name is not
+  reported.
 - **Formats with no rule.** Every format in this corpus now has a rule. Formats outside it (many vendors gitleaks
   covers) are found only when they look random enough to be a "Possible secret".
 - **Passwords, Postgres URLs with a password, email addresses.** gitleaks has no rule for them in its default

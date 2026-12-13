@@ -23,9 +23,30 @@ const EXTRA_KEY_PATTERNS = [
   ['Twilio API key', /\bSK[0-9a-f]{32}\b/g],
   ['Azure storage key', /\bAccountKey\s{0,4}=\s{0,4}([A-Za-z0-9+/]{86}==)/g],
   // Files and diffs are read line by line, so a key block is recognised by its first line.
-  ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/g],
+  ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g],
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
+  // Distinctive prefixes whose bodies are hex or lower-case, so the entropy detector cannot see them.
+  ['Shopify token', /\bshp(?:at|ss|ca|pa)_[0-9a-f]{32}\b/g],
+  // Mailgun and WooCommerce bodies are bare hex after a short prefix that ids also use (cache-key-<md5>, cs_<sha1>),
+  // so these two also need the vendor's name or a key name on the line (CONTEXT_REQUIRED below).
+  ['Mailgun key', /(?<![\w.:/-])key-[0-9a-f]{32}\b/g],
+  ['Supabase token', /\bsbp_[0-9a-f]{40}\b/g],
+  ['OpenRouter key', /\bsk-or-v1-[0-9a-f]{64}\b/g],
+  ['Atlassian token', /\bATATT[A-Za-z0-9_=-]{100,}/g],
+  ['Airtable token', /\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64}\b/g],
+  ['HubSpot token', /\bpat-(?:na1|eu1)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g],
+  ['New Relic key', /\bNRA[AK]-[A-Z0-9]{27}\b/g],
+  ['WooCommerce key', /\bc[ks]_[0-9a-f]{40}\b/g],
+  ['PayPal access token', /\baccess_token\$production\$[A-Za-z0-9]{16}\$[0-9a-f]{32}\b/g],
+  ['age secret key', /\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/g],
+  ['Twitch OAuth token', /\boauth:[a-z0-9]{30}\b/g],
+  ['Meta access token', /\bEAAB[A-Za-z0-9]{50,}/g],
 ];
+
+const CONTEXT_REQUIRED = {
+  'Mailgun key': /mailgun|\bmg[_-]|api[_-]?key|apikey|private[_-]?key/i,
+  'WooCommerce key': /woo|\bwc[_-]|consumer[_-]?(?:key|secret)/i,
+};
 
 // --- vendor formats whose prefix is shared with ordinary words or hex ids: the body must also look random
 // [kind, regex, prefix length, minimum Shannon entropy of the body]
@@ -82,6 +103,42 @@ function passwordShaped(v) {
   return classes >= 2 && !/^[a-z]+(?:-[a-z]+)*[.,!?]?$/.test(v); // lower-case words are words
 }
 
+// A key name that says the value is secret material, whatever its shape: api_key, access_token,
+// client_secret, private_key, encryption_key... "key" alone does not count (sort_key, cache_key),
+// and a not-a-value word (api_key_id, token_url, secret_name) vetoes it, except "key" itself.
+const SECRET_NAME_WORDS = new Set(['token', 'secret', 'credential', 'credentials', 'apikey']);
+const KEY_MODIFIERS = new Set(['api', 'private', 'encryption', 'signing', 'master', 'service', 'access', 'auth', 'consumer', 'app', 'client', 'session', 'webhook', 'jwt', 'shared', 'secret']);
+function secretNamed(words) {
+  if (words.some((w) => NOT_A_VALUE_WORDS.has(w) && w !== 'key')) return false;
+  if (words.some((w) => SECRET_NAME_WORDS.has(w))) return true;
+  return words.includes('key') && words.some((w) => KEY_MODIFIERS.has(w));
+}
+// A quoted value assigned to a secret-named key: a literal of plausible length that is not a
+// placeholder, reference, URL, host name, label, or one repeated character.
+function secretValueShaped(v) {
+  if (v.length < 8 || v.length > 256 || VALUE_IS_REFERENCE.test(v) || KNOWN_FAKE.test(v)) return false;
+  if (/^(?:https?:|www\.|[/~$%{<])/i.test(v)) return false;
+  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return false;
+  if (/^(.)\1+$/.test(v)) return false;
+  if (/^[A-Za-z][A-Za-z /]*$/.test(v)) return false; // a display label: api_key: 'API key / token'
+  if (wordLike(v)) return false;
+  return passwordShaped(v) || v.length >= 12;
+}
+
+// Made of plain words, version tags and short numbers: an identifier, a header or storage-key name, a label or a
+// message (ACCESS_TOKEN_KEY = 'access_token', 'x-goog-api-key', 'client_secret_basic', "Your token has expired."),
+// not secret material. A part counts as a word if it is short, or long but pronounceable (vowels, no long consonant
+// run): random letters rarely are.
+const readsAsWord = (p) => { const vowels = (p.match(/[aeiouy]/gi) || []).length / p.length; return vowels >= 0.3 && !/[^aeiouy]{5}/i.test(p); };
+function wordLike(v) {
+  // Any language: messages are often translated ("Nieoczekiwany token. Czy chodziło o …").
+  const parts = v.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s\p{P}\p{S}]+/u).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => /^[vV]?\d{1,4}$/.test(p) ||
+    (/^\p{L}+$/u.test(p) && (p.length <= 12 || /[^\x00-\x7f]/.test(p) || readsAsWord(p))));
+}
+// A secret-named value: an API key or token by name, otherwise a password-like secret (client_secret, signing key).
+const API_NAME_WORDS = new Set(['api', 'apikey', 'token', 'access', 'consumer']);
+
 // base64 of "user:password" (printable, a colon, a password of 3+ characters)
 function basicCredential(v) {
   if (!/^[A-Za-z0-9+/]{8,}={0,2}$/.test(v)) return null;
@@ -124,7 +181,7 @@ const NOISY_FILE = /(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|p
 const CONFIG_FILE = /(\.(env|ini|cfg|conf|properties|toml|ya?ml|json)$|(^|\/)\.env)/i;
 
 // Values next to "password =" that are code, not a literal secret.
-const CODE_VALUE = /^(None|null|nil|undefined|true|false|""|''|os\.|process\.|env\.|getenv|System\.|config\.|settings\.|self\.|this\.|ENV\[|\$|\(|\[|\{|[A-Za-z_][A-Za-z0-9_]*\(|[A-Za-z_][A-Za-z0-9_.]*[,;)]?$)/;
+const CODE_VALUE = /^(None|null|nil|undefined|true|false|""|''|os\.|process\.|env\.|getenv|System\.|config\.|settings\.|self\.|this\.|ENV\[|\$|\(|\[|\{|!|~|[A-Za-z_][A-Za-z0-9_]*\(|[A-Za-z_][A-Za-z0-9_.]*[,;)]?$)/;
 
 export const ALLOW_MARKER = /push-guard:allow|pragma: allowlist secret|gitleaks:allow/i;
 
@@ -165,11 +222,52 @@ function passwordLooksReal(rawValue, path) {
   return !CODE_VALUE.test(rawValue);
 }
 
+// Prefilter: a necessary condition for any finding below, so most lines skip the full detector suite.
+// Without it, per-line cost dominates on many-short-lines input (about 4.2 s per MB of "a\n" lines),
+// and padding a hook prompt with a few MB of tiny lines pushes it past the 10 s hook timeout, so a key
+// after the padding is never reported. Every detector needs one of these substrings (a vendor prefix,
+// a password/auth key word, "Basic", a connection-string "://", a JWT "eyJ") or a 24+ character
+// token run for the entropy detector. Lines under 10 characters cannot hold any finding (the shortest
+// is a short password pair); lines under 20 can only hold a password/auth pair, a Basic
+// credential, a connection string, or the shortest vendor formats (sk-live-/sk-test-, xox[baprs]-,
+// sk_live_), since every other format is at least 20 characters.
+const SHORT_COULD_MATCH = /pass|pwd|secret|basic|auth|token|api|key|:\/\//i;
+const SHORT_VENDOR = /sk-(?:live|test)-|xox[baprs]-|sk_live_/;
+const COULD_MATCH = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|ASIA|dapi|dop_v1_|pypi-|Basic|AKIA|AIza|gh[pousr]_|xox[baprs]-|eyJ|:\/\/|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/;
+const COULD_MATCH_I = /pass|pwd|secret|basic|auth|aws_secret|token|credential|key/i;
+const ENTROPY_RUN = /[A-Za-z0-9+\/_-]{24,}/;
+// The prefixes EXTRA_KEY_PATTERNS can start with (aws_secret_access_key is case-insensitive).
+const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/i;
+function couldMatch(line) {
+  if (line.length < 10) return false;
+  if (line.length < 20) return SHORT_COULD_MATCH.test(line) || SHORT_VENDOR.test(line);
+  return COULD_MATCH.test(line) || COULD_MATCH_I.test(line) || ENTROPY_RUN.test(line);
+}
+
+// Invisible and look-alike characters must not hide a key: zero-width and bidi controls are
+// dropped, full-width forms fold to ASCII (NFKC), and Cyrillic/Greek homoglyphs map to the Latin
+// letter they imitate (a Cyrillic а in a label still reads as that label). Only lines with
+// non-ASCII characters pay for this. The normalized line is scanned; nothing is printed from it
+// beyond the usual masked kind/category reporting.
+const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufe00-\ufe0f\ufeff]/g;
+const HOMOGLYPHS = {
+  'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'ԁ': 'd',
+  'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S',
+  'α': 'a', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', 'ι': 'i', 'κ': 'k', 'ν': 'v',
+};
+const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join('')}]`, 'g');
+export function normalizeForScan(line) {
+  if (!/[^\x00-\x7f]/.test(line)) return line;
+  return line.normalize('NFKC').replace(INVISIBLE, '').replace(HOMOGLYPH_RE, (c) => HOMOGLYPHS[c]);
+}
+
 // Scan one line of added code. Returns [{severity, kind, value}].
 //   severity "block": a secret -> ask before pushing
 //   severity "warn":  possible secret -> reported only
 export function scanLine(line, path = '') {
   if (!line || line.length > 5000) return [];
+  line = normalizeForScan(line);
+  if (!couldMatch(line)) return [];
   if (ALLOW_MARKER.test(line)) return [];
   const results = [];
   const taken = [];
@@ -181,9 +279,12 @@ export function scanLine(line, path = '') {
     results.push({ severity, kind, value: maskValue(value), start: s });
   };
 
-  for (const [kind, re] of EXTRA_KEY_PATTERNS) {
+  // Every extra vendor format is at least 24 characters (the shortest is sk_live_ plus 16)
+  // and starts with one of the EXTRA_TRIGGER prefixes.
+  if (line.length >= 24 && EXTRA_TRIGGER.test(line)) for (const [kind, re] of EXTRA_KEY_PATTERNS) {
     for (const m of line.matchAll(re)) {
       const value = m[1] ?? m[0];
+      if (CONTEXT_REQUIRED[kind] && !CONTEXT_REQUIRED[kind].test(line)) continue;
       if (isPlaceholderBody(value.replace(EXTRA_PREFIX, ''))) continue;
       const s = m.index + m[0].length - value.length;
       add('block', kind, s, s + value.length, value);
@@ -200,40 +301,51 @@ export function scanLine(line, path = '') {
   }
 
   const noisy = NOISY_FILE.test(path);
-  // Minified / generated code: only trust the vendor-prefixed patterns.
+  // Minified / generated code: random-looking strings are normal there, so "Possible secret" is
+  // suppressed below. A named password or Basic credential is still a secret on a long line,
+  // minified or not, so those detectors always run.
   const minified = line.length > 400 && !/\s{2,}/.test(line.slice(0, 40));
 
-  if (!minified) {
-    if (line.includes('Basic')) for (const m of line.matchAll(BASIC_IN_TEXT)) {
-      const cred = basicCredential(m[1]);
-      if (!cred || KNOWN_FAKE.test(cred)) continue;
-      const s = m.index + m[0].length - m[1].length;
-      add('block', 'Basic auth password', s, s + m[1].length, m[1]);
+  if (line.includes('Basic')) for (const m of line.matchAll(BASIC_IN_TEXT)) {
+    const cred = basicCredential(m[1]);
+    if (!cred || KNOWN_FAKE.test(cred)) continue;
+    const s = m.index + m[0].length - m[1].length;
+    add('block', 'Basic auth password', s, s + m[1].length, m[1]);
+  }
+  // A KV finding needs a password/auth key word as well as the ":" or "=".
+  if ((line.includes(':') || line.includes('=')) && /pass|pwd|basic|auth|token|secret|credential|key/i.test(line)) for (const m of line.matchAll(KV_RE)) {
+    const key = m[1];
+    const quoted = m[2] ?? m[3];
+    const v = (quoted ?? m[4]).trim();
+    const s = m.index + m[0].length - (quoted !== undefined ? quoted.length + 1 : m[4].length) + (quoted ?? m[4]).indexOf(v);
+    if (BASIC_KEY.test(key)) {
+      const b = v.replace(/^Basic\s+/i, '');
+      const cred = basicCredential(b);
+      if (cred && !KNOWN_FAKE.test(cred)) add('block', 'Basic auth password', s + v.length - b.length, s + v.length, b);
+      continue;
     }
-    if (line.includes(':') || line.includes('=')) for (const m of line.matchAll(KV_RE)) {
-      const key = m[1];
-      const quoted = m[2] ?? m[3];
-      const v = (quoted ?? m[4]).trim();
-      const s = m.index + m[0].length - (quoted !== undefined ? quoted.length + 1 : m[4].length) + (quoted ?? m[4]).indexOf(v);
-      if (BASIC_KEY.test(key)) {
-        const b = v.replace(/^Basic\s+/i, '');
-        const cred = basicCredential(b);
-        if (cred && !KNOWN_FAKE.test(cred)) add('block', 'Basic auth password', s + v.length - b.length, s + v.length, b);
-        continue;
-      }
-      const words = keyWords(key);
-      if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
-      // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
-      if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
-      if (!passwordShaped(v)) continue;
-      if (isPasswordLabel(v)) continue;
-      if (quoted === undefined) {
-        // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
-        const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
-        if (!envStyle && !passwordLooksReal(v, path)) continue;
-      }
-      add('block', 'Hardcoded password', s, s + v.length, v);
+    const words = keyWords(key);
+    const passwordNamed = words.some((w) => PASSWORD_WORDS.has(w)) && !words.some((w) => NOT_A_VALUE_WORDS.has(w) && w !== 'key');
+    const namedSecret = !passwordNamed && secretNamed(words);
+    if (!passwordNamed && !namedSecret) continue;
+    // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
+    if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
+    if (/^(?:password|passwd|passphrase|pwd|pass|secret|token)$/i.test(v)) continue; // a label: password:"Password"
+    if (key === 'PWD') continue; // the shell's working directory (Emscripten and shell env dumps), not a password
+    if (namedSecret ? !secretValueShaped(v) : !passwordShaped(v)) continue;
+    // A value in a known vendor format is named by its vendor rule below, not as a generic secret.
+    if (namedSecret && detectSecrets(v, { vendor: true }).length) continue;
+    if (isPasswordLabel(v)) continue;
+    if (quoted === undefined) {
+      // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
+      // For a secret-named key in code, a bare value is an expression (namedSecret = !passwordNamed), not a literal.
+      const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
+      if (namedSecret && !envStyle && !CONFIG_FILE.test(path)) continue;
+      if (!envStyle && /^[!~]|[()&|<>]/.test(v)) continue; // an expression: passwordNamed = words.some(...)
+      if (!envStyle && !passwordLooksReal(v, path)) continue;
     }
+    const kind = !namedSecret ? 'Hardcoded password' : words.some((w) => API_NAME_WORDS.has(w)) ? 'Hardcoded API key or token' : 'Hardcoded password or secret';
+    add('block', kind, s, s + v.length, v);
   }
 
   // Subresource-integrity hashes (sha512-<base64>, in package-lock.json, yarn.lock and <script integrity=...>) are
@@ -243,19 +355,35 @@ export function scanLine(line, path = '') {
   const notSecret = [
     ...(line.includes('sha') ? line.matchAll(/\b(?:sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+/=])/g) : []),
     ...(line.includes('AC') ? line.matchAll(/\bAC[0-9a-f]{32}\b/g) : []),
+    // HTTP public-key pins (pin-sha256="<base64 of a SHA-256>"): a public hash, exact length only.
+    ...(line.includes('-sha256') ? line.matchAll(/\bping?-sha256\s?[=:]\s?["']?[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])/g) : []),
   ].map((m) => [m.index, m.index + m[0].length]);
-  for (const f of detectSecrets(line)) {
+  // Only the detector groups whose necessary substring is present (see couldMatch).
+  const only = {
+    vendor: /AKIA|AIza|sk[-_]|gh[pousr]_|xox[baprs]-/.test(line),
+    privateKey: line.includes('PRIVATE KEY'),
+    connection: line.includes('://'),
+    jwt: line.includes('eyJ'),
+    pwContext: /password|pwd|passwd|secret/i.test(line),
+    entropy: ENTROPY_RUN.test(line),
+  };
+  for (const f of detectSecrets(line, only)) {
     const value = line.slice(f.start, f.end);
     if (f.confidence !== 'high' && notSecret.some(([a, b]) => f.start < b && f.end > a)) continue;
     const label = ENGINE_SUBTYPE_LABELS[f.subtype] || f.subtype;
     if (f.subtype === 'password') {
       // f.start points at the value; the regex stops at whitespace, so a quoted
       // value whose closing quote is missing is prose ('Possible password ...').
-      if (minified) continue;
       const bare = trimValue(value);
       const q = value[0];
       if (/["'`]/.test(q) && !value.slice(1).includes(q)) continue;
       if (/^(password|passwd|pwd|secret|pass)$/i.test(bare)) continue; // a label, not a value
+      // The regex stops at whitespace, not at the closing quote: judge the quoted string itself.
+      const inner = /["'`]/.test(q) ? value.slice(1, value.indexOf(q, 1)) : bare;
+      if (/^(?:password|passwd|passphrase|pwd|pass|secret)$/i.test(inner) || isPasswordLabel(inner)) continue;
+      if (/(?<![\w-])["']?PWD["']?\s*[:=]\s*$/.test(line.slice(Math.max(0, f.start - 12), f.start))) continue; // working directory
+      // Next to "secret" (not "password"), a value made of words is a name or a message: ReactPropTypesSecret = '...'.
+      if (!/pass|pwd/i.test(line.slice(Math.max(0, f.start - 30), f.start)) && wordLike(inner)) continue;
       if (passwordLooksReal(value, path)) add('block', label, f.start, f.end, trimValue(value));
       continue;
     }

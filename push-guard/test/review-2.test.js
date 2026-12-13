@@ -50,7 +50,7 @@ test('subresource-integrity hashes are not possible secrets; a random string nex
   const sri = sris[0];
   let tok;
   do tok = rnd(UP + LOW + '0123456789', 32); while (!/\d.*\d/.test(tok) || !/[a-z]/.test(tok) || !/[A-Z]/.test(tok));
-  assert.deepEqual(cats(`"integrity": "${sri}", "token": "${tok}"`, 'deps.json'), ['Possible secret']);
+  assert.deepEqual(cats(`"integrity": "${sri}", "token": "${tok}"`, 'deps.json'), ['API key']);
 });
 
 test('Twilio API keys and Azure storage keys are found', () => {
