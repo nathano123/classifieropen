@@ -61,6 +61,14 @@ const POSITIVES = [
   ['Twilio API key', () => j('S', 'K') + pick(HEX, 32), true],
   ['Azure storage key', () => `AccountKey=${pick(ALNUM + '+/', 86)}==`, true],
   ['Key with invisible/look-alike chars', () => j('sk-', '\u200b', 'ant-', 'api03-') + pick(ALNUM + '_-', 40), true],
+  ['Shopify token', () => j('shp', 'at_') + pick(HEX, 32), true],
+  ['Mailgun key', () => j('key', '-') + pick(HEX, 32), true],
+  ['Supabase token', () => j('sbp', '_') + pick(HEX, 40), true],
+  ['OpenRouter key', () => j('sk-or', '-v1-') + pick(HEX, 64), true],
+  ['Atlassian token', () => j('ATAT', 'T3xFfGF0') + pick(ALNUM + '_-', 180), true],
+  ['Airtable token', () => j('pat') + pick(ALNUM, 14) + '.' + pick(HEX, 64), true],
+  ['WooCommerce key', () => j('c', 'k_') + pick(HEX, 40), true],
+  ['age secret key', () => j('AGE-SECRET', '-KEY-1') + pick('QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L', 58), true],
   // Formats with no rule in redoubt-cli go here, marked false, so the gaps show in the table.
 ];
 

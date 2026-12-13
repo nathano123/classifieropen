@@ -23,8 +23,22 @@ const EXTRA_KEY_PATTERNS = [
   ['Twilio API key', /\bSK[0-9a-f]{32}\b/g],
   ['Azure storage key', /\bAccountKey\s{0,4}=\s{0,4}([A-Za-z0-9+/]{86}==)/g],
   // Files and diffs are read line by line, so a key block is recognised by its first line.
-  ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/g],
+  ['Private key', /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g],
   ['AWS secret key', /\baws_secret_access_key\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})\b/gi],
+  // Distinctive prefixes whose bodies are hex or lower-case, so the entropy detector cannot see them.
+  ['Shopify token', /\bshp(?:at|ss|ca|pa)_[0-9a-f]{32}\b/g],
+  ['Mailgun key', /\bkey-[0-9a-f]{32}\b/g],
+  ['Supabase token', /\bsbp_[0-9a-f]{40}\b/g],
+  ['OpenRouter key', /\bsk-or-v1-[0-9a-f]{64}\b/g],
+  ['Atlassian token', /\bATATT[A-Za-z0-9_=-]{100,}/g],
+  ['Airtable token', /\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64}\b/g],
+  ['HubSpot token', /\bpat-(?:na1|eu1)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g],
+  ['New Relic key', /\bNRA[AK]-[A-Z0-9]{27}\b/g],
+  ['WooCommerce key', /\bc[ks]_[0-9a-f]{40}\b/g],
+  ['PayPal access token', /\baccess_token\$production\$[A-Za-z0-9]{16}\$[0-9a-f]{32}\b/g],
+  ['age secret key', /\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/g],
+  ['Twitch OAuth token', /\boauth:[a-z0-9]{30}\b/g],
+  ['Meta access token', /\bEAAB[A-Za-z0-9]{50,}/g],
 ];
 
 // --- vendor formats whose prefix is shared with ordinary words or hex ids: the body must also look random
@@ -176,11 +190,11 @@ function passwordLooksReal(rawValue, path) {
 // sk_live_), since every other format is at least 20 characters.
 const SHORT_COULD_MATCH = /pass|pwd|secret|basic|auth|:\/\//i;
 const SHORT_VENDOR = /sk-(?:live|test)-|xox[baprs]-|sk_live_/;
-const COULD_MATCH = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|ASIA|dapi|dop_v1_|pypi-|Basic|AKIA|AIza|gh[pousr]_|xox[baprs]-|eyJ|:\/\//;
+const COULD_MATCH = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|ASIA|dapi|dop_v1_|pypi-|Basic|AKIA|AIza|gh[pousr]_|xox[baprs]-|eyJ|:\/\/|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/;
 const COULD_MATCH_I = /pass|pwd|secret|basic|auth|aws_secret/i;
 const ENTROPY_RUN = /[A-Za-z0-9+\/_-]{24,}/;
 // The prefixes EXTRA_KEY_PATTERNS can start with (aws_secret_access_key is case-insensitive).
-const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret/i;
+const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/i;
 function couldMatch(line) {
   if (line.length < 10) return false;
   if (line.length < 20) return SHORT_COULD_MATCH.test(line) || SHORT_VENDOR.test(line);
