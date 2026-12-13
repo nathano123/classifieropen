@@ -37,6 +37,7 @@ test('secret-named keys holding identifiers, header names, labels or messages ar
     ['secret_store: "aws-secrets-manager"', 'values.yaml'],
     ["export const NEXT_REVALIDATE_TOKEN_HEADER = 'x-next-revalidate-tag-token';", 'constants.js'],
     ["var ReactPropTypesSecret = 'SECRET_DO_NOT_PASS_THIS_OR_YOU_WILL_BE_FIRED';", 'lib.js'],
+    ['"Unexpected_token_expected_1179": "Nieoczekiwany token. Oczekiwano znaku „{”.",', 'diagnosticMessages.json'],
     ['Unexpected_token_expected_1179: diag(1179, 1, "Unexpected_token_expected_1179", "Unexpected token. \'{\' expected."),', 'tsc.js'],
   ]) assert.deepEqual(cats(line, file), [], line);
 });

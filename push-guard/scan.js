@@ -131,8 +131,10 @@ function secretValueShaped(v) {
 // run): random letters rarely are.
 const readsAsWord = (p) => { const vowels = (p.match(/[aeiouy]/gi) || []).length / p.length; return vowels >= 0.3 && !/[^aeiouy]{5}/i.test(p); };
 function wordLike(v) {
-  const parts = v.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_.\-/:=,;!?'"`()[\]{}<>@#&*+|]+/).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => /^[vV]?\d{1,4}$/.test(p) || (/^[A-Za-z]+$/.test(p) && (p.length <= 12 || readsAsWord(p))));
+  // Any language: messages are often translated ("Nieoczekiwany token. Czy chodziło o …").
+  const parts = v.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s\p{P}\p{S}]+/u).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => /^[vV]?\d{1,4}$/.test(p) ||
+    (/^\p{L}+$/u.test(p) && (p.length <= 12 || /[^\x00-\x7f]/.test(p) || readsAsWord(p))));
 }
 // A secret-named value: an API key or token by name, otherwise a password-like secret (client_secret, signing key).
 const API_NAME_WORDS = new Set(['api', 'apikey', 'token', 'access', 'consumer']);
