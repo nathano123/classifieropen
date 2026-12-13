@@ -60,6 +60,7 @@ const POSITIVES = [
   ['Email address', () => `${pick(LOW, 6)}.${pick(LOW, 7)}@${pick(LOW, 8)}.com`, true],
   ['Twilio API key', () => j('S', 'K') + pick(HEX, 32), true],
   ['Azure storage key', () => `AccountKey=${pick(ALNUM + '+/', 86)}==`, true],
+  ['Key with invisible/look-alike chars', () => j('sk-', '\u200b', 'ant-', 'api03-') + pick(ALNUM + '_-', 40), true],
   // Formats with no rule in redoubt-cli go here, marked false, so the gaps show in the table.
 ];
 

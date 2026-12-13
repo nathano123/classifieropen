@@ -1,7 +1,7 @@
 // Presence scan: is there sensitive data in this text, of which category, on which line. Never returns a value.
 // Secrets come from push-guard's rules; this adds email addresses and handles lines too long for push-guard.
 
-import { scanLine, checkFileName, ALLOW_MARKER } from '../push-guard/scan.js';
+import { scanLine, checkFileName, ALLOW_MARKER, normalizeForScan } from '../push-guard/scan.js';
 import { categoryOf } from '../push-guard/categories.js';
 import { chunks } from '../chunked-detect/chunks.mjs';
 
@@ -30,6 +30,7 @@ function secretCategories(line, file) {
 export function lineCategories(line, file = '', { honorAllowMarker = true } = {}) {
   // Nothing fits in under 6 characters (the shortest possible email); no secret fits in under 10.
   if (line.length < 6) return [];
+  line = normalizeForScan(line);
   if (ALLOW_MARKER.test(line)) {
     if (honorAllowMarker) return [];
     line = line.replace(MARKER_ALL, ' ');

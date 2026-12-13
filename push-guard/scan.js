@@ -187,11 +187,30 @@ function couldMatch(line) {
   return COULD_MATCH.test(line) || COULD_MATCH_I.test(line) || ENTROPY_RUN.test(line);
 }
 
+// Invisible and look-alike characters must not hide a key: zero-width and bidi controls are
+// dropped, full-width forms fold to ASCII (NFKC), and Cyrillic/Greek homoglyphs map to the Latin
+// letter they imitate (a Cyrillic а in a label still reads as that label). Only lines with
+// non-ASCII characters pay for this. The normalized line is scanned; nothing is printed from it
+// beyond the usual masked kind/category reporting.
+const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufe00-\ufe0f\ufeff]/g;
+const HOMOGLYPHS = {
+  'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'ԁ': 'd',
+  'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S',
+  'α': 'a', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', 'ι': 'i', 'κ': 'k', 'ν': 'v',
+};
+const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join('')}]`, 'g');
+export function normalizeForScan(line) {
+  if (!/[^\x00-\x7f]/.test(line)) return line;
+  return line.normalize('NFKC').replace(INVISIBLE, '').replace(HOMOGLYPH_RE, (c) => HOMOGLYPHS[c]);
+}
+
 // Scan one line of added code. Returns [{severity, kind, value}].
 //   severity "block": a secret -> ask before pushing
 //   severity "warn":  possible secret -> reported only
 export function scanLine(line, path = '') {
-  if (!line || line.length > 5000 || !couldMatch(line)) return [];
+  if (!line || line.length > 5000) return [];
+  line = normalizeForScan(line);
+  if (!couldMatch(line)) return [];
   if (ALLOW_MARKER.test(line)) return [];
   const results = [];
   const taken = [];
