@@ -23,15 +23,28 @@ export function allMatches(regex, text) {
 }
 
 // A high-entropy token next to one of these names (git SHA, file hash, UUID, trace id ...) is far more likely to be
-// exactly that than a secret, so it is downgraded, never dropped. Whole words only: 'id' must not fire inside 'valid'.
+// exactly that than a secret, so it is downgraded, never dropped. Names are matched as word parts, so user_id,
+// requestId and build-id all count as ids, while 'id' inside 'valid' does not. A secret-like name wins over an
+// id-like one: secret_id and access_token_id are not downgraded.
 const NON_SECRET_KEY_NAMES = [
-  'hash', 'digest', 'sha', 'sha1', 'sha256', 'md5', 'commit', 'commit_sha',
-  'checksum', 'uuid', 'guid', 'id', '_id', 'fingerprint', 'etag',
-  'revision', 'rev', 'trace_id', 'request_id', 'session_id',
+  // No sha* names: exact-length SRI digests are handled in scan.js, and a padded blob after
+  // "sha512-" must stay a possible secret. commit_sha and sha256_hash still match via commit/hash.
+  'hash', 'digest', 'md5', 'commit',
+  'checksum', 'uuid', 'guid', 'id', 'identifier', 'fingerprint', 'etag',
+  'revision', 'rev', 'trace', 'request', 'session', 'build',
 ];
-export function isNearNonSecretKeyName(text, start, end, window = 20) {
-  const slice = text.slice(Math.max(0, start - window), Math.min(text.length, end + window)).toLowerCase();
-  return NON_SECRET_KEY_NAMES.some((w) => new RegExp(`\\b${w}\\b`).test(slice));
+const SECRET_KEY_RE = /\b(?:secret|token|password|passwd|pwd|credential|private|auth)\b|\bapi key\b/;
+const NON_SECRET_KEY_RE = new RegExp(`\\b(?:${NON_SECRET_KEY_NAMES.join('|')})\\b`);
+export function isNearNonSecretKeyName(text, start, end, window = 40) {
+  // Context only, never the token itself: a random value containing "...Hash..." must not downgrade itself.
+  const context = text.slice(Math.max(0, start - window), start) + ' ' + text.slice(end, Math.min(text.length, end + 20));
+  const words = context
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase();
+  if (SECRET_KEY_RE.test(words)) return false;
+  return NON_SECRET_KEY_RE.test(words);
 }
 
 export function finding(category, subtype, confidence, start, end) {
