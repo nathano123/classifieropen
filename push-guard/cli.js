@@ -112,9 +112,9 @@ function scanCommits(commits, rules, opts = {}) {
   const seen = new Set();
   const findings = [];
   for (const sha of commits.slice(0, MAX_COMMITS)) {
-    const patch = git(['show', '--format=', '--unified=0', '--no-color', '--no-ext-diff', '--no-renames', '--diff-filter=AM', sha]);
+    const patch = git(['show', '-m', '--first-parent', '--format=', '--unified=0', '--no-color', '--no-ext-diff', '--no-renames', '--diff-filter=AM', sha]);
     scanAdded(addedLinesFromPatch(patch), rules, sha.slice(0, 7), seen, findings, opts);
-    const names = git(['show', '--format=', '--name-only', '--no-renames', '--diff-filter=AM', sha]).split('\n');
+    const names = git(['show', '-m', '--first-parent', '--format=', '--name-only', '--no-renames', '--diff-filter=AM', sha]).split('\n');
     scanFileNames(names, rules, sha.slice(0, 7), seen, findings, opts);
   }
   return findings;
@@ -215,7 +215,7 @@ function cmdPreCommit() {
 function cmdCi(range) {
   const root = repoRoot();
   if (!root || !range || range.startsWith('-')) { log('Usage: push-guard ci <base>..<head>'); return 2; }
-  const commits = git(['rev-list', '--no-merges', range, '--']).split('\n').filter(Boolean);
+  const commits = git(['rev-list', range, '--']).split('\n').filter(Boolean);
   const findings = scanCommits(commits, loadIgnore(root));
   const items = report(findings, `in ${plural(commits.length, 'commit')} (${range})`);
   if (process.env.GITHUB_ACTIONS) {

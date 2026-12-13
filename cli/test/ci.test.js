@@ -69,3 +69,26 @@ test('the pre-commit entry reports and exits 0', () => {
   assert.match(r.stdout, /k\.js:1 {2}API key {2}x1/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('ci scans merge commits and a first push from the empty tree', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'redoubt-ci-merge-'));
+  const g = (...a) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: repo, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const commit = (msg) => { g('add', '-A'); g('commit', '-qm', msg); };
+  g('init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(repo, 'a.js'), `const k = "${KEY}";\n`); commit('root with key');
+  const root = g('rev-parse', 'HEAD');
+  const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+  const ci = (range) => spawnSync(process.execPath, [BIN, 'ci', range], { cwd: repo, encoding: 'utf8' });
+  // First push: range from the empty tree includes the root commit.
+  assert.match(ci(`${emptyTree}..HEAD`).stdout, /API key  x1/);
+  // Evil merge: the key is added by the merge itself, in no branch commit.
+  fs.writeFileSync(path.join(repo, 'a.js'), 'ok\n'); commit('clean');
+  g('checkout', '-qb', 'feat'); fs.writeFileSync(path.join(repo, 'b.js'), 'feat\n'); commit('feat');
+  g('checkout', '-q', 'main'); fs.writeFileSync(path.join(repo, 'c.js'), 'main\n'); commit('main');
+  const beforeMerge = g('rev-parse', 'HEAD');
+  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.email=t@t', '-c', 'user.name=t', 'merge', '-q', '--no-commit', 'feat'], { cwd: repo, stdio: 'pipe' });
+  fs.appendFileSync(path.join(repo, 'a.js'), `const k = "${KEY}";\n`); commit('merge');
+  assert.match(ci(`${beforeMerge}..HEAD`).stdout, /API key  x1/);
+  assert.equal(root.length, 40);
+  fs.rmSync(repo, { recursive: true, force: true });
+});

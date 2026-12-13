@@ -16,10 +16,13 @@ export function scanRange(range, cwd = process.cwd(), warn = () => {}) {
   const root = git(['rev-parse', '--show-toplevel'], cwd).trim();
   const rules = loadIgnore(root, warn);
   const ignored = (file) => rules.some((re) => re.test(file));
-  const commits = git(['rev-list', '--no-merges', range, '--'], root).split('\n').filter(Boolean);
+  // Merge commits included: a secret added by the merge itself (an "evil merge") is in no branch commit.
+  // -m --first-parent diffs a merge against its first parent; lines also added by branch commits are deduped.
+  // A range from the empty tree (4b825dc...) scans a first push, root commit included.
+  const commits = git(['rev-list', range, '--'], root).split('\n').filter(Boolean);
   const items = [];
   const seen = new Set(); // the same added line in two commits is one item
-  const show = (sha, ...extra) => git(['show', '--format=', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-filter=AM', ...extra, sha, '--'], root);
+  const show = (sha, ...extra) => git(['show', '-m', '--first-parent', '--format=', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-filter=AM', ...extra, sha, '--'], root);
   for (const sha of commits.slice(0, MAX_COMMITS)) {
     const commit = sha.slice(0, 7);
     for (const { file, line, text } of addedLinesFromPatch(show(sha, '--unified=0'))) {
