@@ -22,7 +22,7 @@ test('id and hash names silence possible secret, in snake_case, camelCase and ke
 
 test('bare and secret-named values are still reported', () => {
   assert.deepEqual(cats(VALUE), ['Possible secret']);
-  assert.deepEqual(cats(`api_key = "${VALUE}"`), ['Possible secret']);
+  assert.deepEqual(cats(`api_key = "${VALUE}"`), ['API key']);
   assert.deepEqual(cats(`secret_id = "${VALUE}"`), ['Possible secret']);
   assert.deepEqual(cats(`access_token_id = "${VALUE}"`), ['Possible secret']);
 });

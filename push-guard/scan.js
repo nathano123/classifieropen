@@ -96,6 +96,27 @@ function passwordShaped(v) {
   return classes >= 2 && !/^[a-z]+(?:-[a-z]+)*[.,!?]?$/.test(v); // lower-case words are words
 }
 
+// A key name that says the value is secret material, whatever its shape: api_key, access_token,
+// client_secret, private_key, encryption_key... "key" alone does not count (sort_key, cache_key),
+// and a not-a-value word (api_key_id, token_url, secret_name) vetoes it, except "key" itself.
+const SECRET_NAME_WORDS = new Set(['token', 'secret', 'credential', 'credentials', 'apikey']);
+const KEY_MODIFIERS = new Set(['api', 'private', 'encryption', 'signing', 'master', 'service', 'access', 'auth', 'consumer', 'app', 'client', 'session', 'webhook', 'jwt', 'shared', 'secret']);
+function secretNamed(words) {
+  if (words.some((w) => NOT_A_VALUE_WORDS.has(w) && w !== 'key')) return false;
+  if (words.some((w) => SECRET_NAME_WORDS.has(w))) return true;
+  return words.includes('key') && words.some((w) => KEY_MODIFIERS.has(w));
+}
+// A quoted value assigned to a secret-named key: a literal of plausible length that is not a
+// placeholder, reference, URL, host name, label, or one repeated character.
+function secretValueShaped(v) {
+  if (v.length < 8 || v.length > 256 || VALUE_IS_REFERENCE.test(v) || KNOWN_FAKE.test(v)) return false;
+  if (/^(?:https?:|www\.|[/~$%{<])/i.test(v)) return false;
+  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return false;
+  if (/^(.)\1+$/.test(v)) return false;
+  if (/^[A-Za-z][A-Za-z /]*$/.test(v)) return false; // a display label: api_key: 'API key / token'
+  return passwordShaped(v) || v.length >= 12;
+}
+
 // base64 of "user:password" (printable, a colon, a password of 3+ characters)
 function basicCredential(v) {
   if (!/^[A-Za-z0-9+/]{8,}={0,2}$/.test(v)) return null;
@@ -138,7 +159,7 @@ const NOISY_FILE = /(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|p
 const CONFIG_FILE = /(\.(env|ini|cfg|conf|properties|toml|ya?ml|json)$|(^|\/)\.env)/i;
 
 // Values next to "password =" that are code, not a literal secret.
-const CODE_VALUE = /^(None|null|nil|undefined|true|false|""|''|os\.|process\.|env\.|getenv|System\.|config\.|settings\.|self\.|this\.|ENV\[|\$|\(|\[|\{|[A-Za-z_][A-Za-z0-9_]*\(|[A-Za-z_][A-Za-z0-9_.]*[,;)]?$)/;
+const CODE_VALUE = /^(None|null|nil|undefined|true|false|""|''|os\.|process\.|env\.|getenv|System\.|config\.|settings\.|self\.|this\.|ENV\[|\$|\(|\[|\{|!|~|[A-Za-z_][A-Za-z0-9_]*\(|[A-Za-z_][A-Za-z0-9_.]*[,;)]?$)/;
 
 export const ALLOW_MARKER = /push-guard:allow|pragma: allowlist secret|gitleaks:allow/i;
 
@@ -188,10 +209,10 @@ function passwordLooksReal(rawValue, path) {
 // is a short password pair); lines under 20 can only hold a password/auth pair, a Basic
 // credential, a connection string, or the shortest vendor formats (sk-live-/sk-test-, xox[baprs]-,
 // sk_live_), since every other format is at least 20 characters.
-const SHORT_COULD_MATCH = /pass|pwd|secret|basic|auth|:\/\//i;
+const SHORT_COULD_MATCH = /pass|pwd|secret|basic|auth|token|api|key|:\/\//i;
 const SHORT_VENDOR = /sk-(?:live|test)-|xox[baprs]-|sk_live_/;
 const COULD_MATCH = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|ASIA|dapi|dop_v1_|pypi-|Basic|AKIA|AIza|gh[pousr]_|xox[baprs]-|eyJ|:\/\/|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/;
-const COULD_MATCH_I = /pass|pwd|secret|basic|auth|aws_secret/i;
+const COULD_MATCH_I = /pass|pwd|secret|basic|auth|aws_secret|token|credential|key/i;
 const ENTROPY_RUN = /[A-Za-z0-9+\/_-]{24,}/;
 // The prefixes EXTRA_KEY_PATTERNS can start with (aws_secret_access_key is case-insensitive).
 const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/i;
@@ -269,7 +290,7 @@ export function scanLine(line, path = '') {
     add('block', 'Basic auth password', s, s + m[1].length, m[1]);
   }
   // A KV finding needs a password/auth key word as well as the ":" or "=".
-  if ((line.includes(':') || line.includes('=')) && /pass|pwd|basic|auth/i.test(line)) for (const m of line.matchAll(KV_RE)) {
+  if ((line.includes(':') || line.includes('=')) && /pass|pwd|basic|auth|token|secret|credential|key/i.test(line)) for (const m of line.matchAll(KV_RE)) {
     const key = m[1];
     const quoted = m[2] ?? m[3];
     const v = (quoted ?? m[4]).trim();
@@ -281,17 +302,22 @@ export function scanLine(line, path = '') {
       continue;
     }
     const words = keyWords(key);
-    if (!words.some((w) => PASSWORD_WORDS.has(w)) || words.some((w) => NOT_A_VALUE_WORDS.has(w))) continue;
+    const passwordNamed = words.some((w) => PASSWORD_WORDS.has(w)) && !words.some((w) => NOT_A_VALUE_WORDS.has(w) && w !== 'key');
+    const namedSecret = !passwordNamed && secretNamed(words);
+    if (!passwordNamed && !namedSecret) continue;
     // A bare PASS key is a test result ("PASS": "FAIL") more often than a key, except as a shell or .env assignment.
     if (words.length === 1 && words[0] === 'pass' && !(quoted === undefined && /^\s*(?:export\s+)?PASS\s*=/.test(line))) continue;
-    if (!passwordShaped(v)) continue;
+    if (namedSecret ? !secretValueShaped(v) : !passwordShaped(v)) continue;
     if (isPasswordLabel(v)) continue;
     if (quoted === undefined) {
       // A bare value: a literal in config and in SHOUTING_CASE assignments (.env, shell), a name or a call in code.
+      // For a secret-named key in code, a bare value is an expression (namedSecret = !passwordNamed), not a literal.
       const envStyle = /^[A-Z][A-Z0-9_]*$/.test(key) && /^\s*(?:export\s+)?$/.test(line.slice(0, m.index));
+      if (namedSecret && !envStyle && !CONFIG_FILE.test(path)) continue;
+      if (!envStyle && /^[!~]|[()&|<>]/.test(v)) continue; // an expression: passwordNamed = words.some(...)
       if (!envStyle && !passwordLooksReal(v, path)) continue;
     }
-    add('block', 'Hardcoded password', s, s + v.length, v);
+    add('block', namedSecret ? 'Hardcoded secret' : 'Hardcoded password', s, s + v.length, v);
   }
 
   // Subresource-integrity hashes (sha512-<base64>, in package-lock.json, yarn.lock and <script integrity=...>) are

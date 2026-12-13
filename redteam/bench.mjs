@@ -102,6 +102,7 @@ const NEGATIVES = [
   ['mixed-case id (32 chars)', () => pick(ALNUM, 32)],
   // The same random shapes with a name that says what they are: context should silence "Possible secret".
   ['id in context', () => [`user_id = "${pick(ALNUM, 32)}"`, `requestId: "${pick(ALNUM, 32)}"`, `build_id="${pick(ALNUM, 32)}"`, `{"session_id": "${pick(ALNUM, 32)}"}`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
+  ['secret-named id/url', () => [`api_key_id = "${pick(ALNUM, 16)}"`, `token_url = "https://auth.test/token"`, `secret_name = "prod-${pick(LOW, 6)}-credentials"`, `cache_key = "user-${pick(LOW, 6)}-v2"`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
   ['hash in context', () => [`hash = "${pick(ALNUM, 32)}"`, `etag: "${pick(ALNUM + '+/', 48)}"`, `checksum="${pick(ALNUM, 40)}"`, `fingerprint: "${pick(ALNUM, 32)}"`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
 ];
 

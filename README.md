@@ -96,7 +96,7 @@ real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BE
 |---|---|---|
 | Found: the 35 secret formats in the corpus | 100.0% | 87.9% of 26 |
 | Found: email addresses | 100% | 0% (not in its scope) |
-| False alarms on 21 kinds of look-alikes (hashes, ids, placeholders) | 7.0% | 0.0% of 19 |
+| False alarms on 22 kinds of look-alikes (hashes, ids, placeholders) | 6.6% | 0.0% of 19 |
 | Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms | not measured |
 
 **The trade-off is deliberate.** redoubt-cli reports any random-looking string as "Possible secret", so a key in a
