@@ -29,9 +29,11 @@ const NON_SECRET_KEY_NAMES = [
   'checksum', 'uuid', 'guid', 'id', '_id', 'fingerprint', 'etag',
   'revision', 'rev', 'trace_id', 'request_id', 'session_id',
 ];
+// Compiled once: building 18 RegExps per token dominated the cost of token-dense input.
+const NON_SECRET_KEY_RE = new RegExp(`\\b(?:${NON_SECRET_KEY_NAMES.join('|')})\\b`);
 export function isNearNonSecretKeyName(text, start, end, window = 20) {
   const slice = text.slice(Math.max(0, start - window), Math.min(text.length, end + window)).toLowerCase();
-  return NON_SECRET_KEY_NAMES.some((w) => new RegExp(`\\b${w}\\b`).test(slice));
+  return NON_SECRET_KEY_RE.test(slice);
 }
 
 export function finding(category, subtype, confidence, start, end) {

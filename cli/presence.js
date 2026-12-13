@@ -28,12 +28,14 @@ function secretCategories(line, file) {
 // -> categories found on one line. honorAllowMarker=false is used by the agent hook: the agent writes that text, so it
 // could add the marker itself.
 export function lineCategories(line, file = '', { honorAllowMarker = true } = {}) {
+  // Nothing fits in under 6 characters (the shortest possible email); no secret fits in under 10.
+  if (line.length < 6) return [];
   if (ALLOW_MARKER.test(line)) {
     if (honorAllowMarker) return [];
     line = line.replace(MARKER_ALL, ' ');
   }
-  const out = secretCategories(line, file);
-  for (const m of line.matchAll(EMAIL)) if (!NOT_A_PERSON.test(m[0])) out.push('Email address');
+  const out = line.length >= 10 ? secretCategories(line, file) : [];
+  if (line.includes('@')) for (const m of line.matchAll(EMAIL)) if (!NOT_A_PERSON.test(m[0])) out.push('Email address');
   return out;
 }
 
@@ -43,7 +45,7 @@ export function scanText(text, file = null, options) {
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].endsWith('\r') ? lines[i].slice(0, -1) : lines[i];
-    if (!line) continue;
+    if (line.length < 6) continue; // no email or secret fits; see lineCategories
     for (const category of lineCategories(line, file || '', options)) items.push({ category, file, line: i + 1 });
   }
   return items;

@@ -52,36 +52,39 @@ export function isPlaceholderKey(key) {
   return isPlaceholderBody(key.replace(PLACEHOLDER_PREFIX, ''));
 }
 
-export function detectSecrets(text) {
+// `only` lets a caller that has already checked for each group's necessary substring skip the
+// groups that cannot match (see couldMatch in ../scan.js). Omitted means run everything.
+export function detectSecrets(text, only = null) {
+  const run = (group) => !only || only[group];
   const out = [];
 
-  for (const m of vendorApiKeyMatches(text)) {
+  if (run('vendor')) for (const m of vendorApiKeyMatches(text)) {
     out.push(finding('secrets', 'api_key', 'high', m.start, m.end));
   }
 
-  for (const m of allMatches(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, text)) {
+  if (run('privateKey')) for (const m of allMatches(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, text)) {
     out.push(finding('secrets', 'private_key', 'high', m.start, m.end));
   }
 
-  for (const m of allMatches(CREDENTIAL_CONNECTION_STRING_RE, text)) {
+  if (run('connection')) for (const m of allMatches(CREDENTIAL_CONNECTION_STRING_RE, text)) {
     out.push(finding('secrets', 'connection_string', 'high', m.start, m.end));
   }
 
   // JWT: three dot-separated base64url segments, header segment must start
   // with 'eyJ' (base64 of '{"') -- tighter than a bare three-dot-segment
   // regex, which false-positives on dotted version/semver-like tokens.
-  for (const m of allMatches(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, text)) {
+  if (run('jwt')) for (const m of allMatches(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, text)) {
     out.push(finding('secrets', 'jwt', 'high', m.start, m.end));
   }
 
-  for (const m of allMatches(PASSWORD_CONTEXT_RE, text)) {
+  if (run('pwContext')) for (const m of allMatches(PASSWORD_CONTEXT_RE, text)) {
     const valueStart = m.start + m.match.length - m.groups[1].length;
     out.push(finding('secrets', 'password', 'medium', valueStart, m.end));
   }
 
   // Generic high-entropy token: the only detector covering unknown, non-vendor-prefixed secrets. `medium`, or `low`
   // (reported, never enforced) when it sits next to a name like hash / sha / uuid / commit.
-  for (const m of allMatches(/\b[A-Za-z0-9+/_-]{24,64}\b/g, text)) {
+  if (run('entropy')) for (const m of allMatches(/\b[A-Za-z0-9+/_-]{24,64}\b/g, text)) {
     const alreadyCovered = out.some((f) => f.start <= m.start && f.end >= m.end);
     if (alreadyCovered) continue;
     if (shannonEntropy(m.match) < 4.0) continue;
