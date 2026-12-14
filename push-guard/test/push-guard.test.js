@@ -54,7 +54,10 @@ test('documented example keys, allow markers and git hashes are not flagged', ()
 test('random strings assigned to secret-named vars block; elsewhere only warn', () => {
   const rnd = j('Qm9vZ2x', 'lX3Rva2V', 'uX3pYcTk', 'yTHZr');
   assert.equal(blocks(`const apiSecret = "${rnd}";`).length, 1);
-  const r = scanLine(`const cacheKey = "${rnd}";`);
+  // Under 40 characters, a bare random string needs a secret-like name (an id or a cache key is not one);
+  // 40 and over it is still reported, as a warning.
+  assert.equal(scanLine(`const cacheKey = "${rnd}";`).length, 0);
+  const r = scanLine(`const cacheKey = "${rnd}${rnd}";`);
   assert.equal(r.length, 1);
   assert.equal(r[0].severity, 'warn');
   assert.equal(scanLine(`"integrity": "${rnd}"`, 'package-lock.json').length, 0);

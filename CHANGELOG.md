@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Policy: "Possible secret" under 40 characters needs context.** A bare random-looking string shorter than 40
+  characters is no longer reported; it is when a secret-like word (`token`, `secret`, `api_key`, `auth`, `Bearer`,
+  `credential`, `password`, `key`) stands just before it. 40 characters and over, and every format with a rule, are
+  unchanged. Benchmark false alarms 5.8% -> 1.9%, formats with rules still 100%. A short key of an unknown format
+  written bare is now missed: see LIMITATIONS.
+
+### Added
+- Discord bot tokens have a rule (they were found only as "Possible secret" before, which the change above would
+  have dropped).
+
+### Fixed
+- A Google API key ending in `-` or `_` was missed when nothing else on the line looked random.
+
 ## 0.1.2 (2026-12-10)
 
 ### Fixed

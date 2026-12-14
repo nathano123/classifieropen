@@ -30,7 +30,8 @@ function bareSkKey(body) {
 function vendorApiKeyMatches(text) {
   const out = [];
   for (const m of allMatches(/\bAKIA[0-9A-Z]{16}\b/g, text)) out.push(m);
-  for (const m of allMatches(/\bAIza[0-9A-Za-z_-]{35}\b/g, text)) out.push(m);
+  // Not \b at the end: a key may end in '-' or '_', where \b would need a word character next.
+  for (const m of allMatches(/\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/g, text)) out.push(m);
   for (const m of allMatches(/\bsk_live_[0-9A-Za-z]{10,}\b/g, text)) out.push(m);
   for (const m of allMatches(/\bsk-(?:live|test)-[0-9A-Za-z]{4,}\b/g, text)) out.push(m);
   // Bare sk- keys (old OpenAI: 48 random characters; DeepSeek and others: 32 hex) are long and mix digits with letters.
