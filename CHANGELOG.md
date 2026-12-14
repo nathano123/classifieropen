@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- The Claude Code hook also looks at tool results (PostToolUse): the content of a file the agent read, a command's
+  output. It reports after the result has already reached the agent, so it tells you what the agent now holds; it
+  does not prevent anything. Categories and counts only. A category the tool call itself already showed is not
+  repeated, using a small state file that holds tool-call ids and categories, never values. Added to the plugin and
+  to `init` (run `npx redoubt-cli init` again in a project that already has the hook to add it there; `--remove`
+  takes it out).
+
 ## 0.1.2 (2026-12-10)
 
 ### Fixed

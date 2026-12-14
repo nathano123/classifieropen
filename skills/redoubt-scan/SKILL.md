@@ -55,7 +55,8 @@ do not cover every format, and personal data other than email is out of scope.
 
 ## Limits worth telling the user
 
-- It reports and never blocks. The hook that comes with this plugin prints one line when a prompt or tool call holds
-  a secret, and lets it through.
+- It reports and never blocks. The hook that comes with this plugin prints one line when a prompt, a tool call or a
+  tool result holds a secret, and lets it through. The tool-result line comes after the agent has received the
+  result: it cannot undo that.
 - Values hidden with zero-width or full-width characters, or split across lines, can be missed.
 - UTF-16 files are skipped as binary.
