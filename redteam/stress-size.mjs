@@ -18,6 +18,9 @@ function make(kind, n) {
     case 'detections (emails)': { let s = '', i = 0; while (s.length < n) s += `user${i}.x@corp${i++ % 97}.example.com, `; return s.slice(0, n); }
     case 'csv with PII': { let s = 'id,name,email,phone\n', i = 0; while (s.length < n) s += `${i},Maren Lindqvist,m${i}@example.com,+1 415 ${200 + (i % 700)} ${String(1000 + (i++ % 9000))}\n`; return s.slice(0, n); }
     case 'blob then name': return rep('QUJD').slice(0, n - 40) + ' please email Maren Vandermeer today';
+    // Decode and rescan: many short base64 runs that decode to text, and runs nested two deep (the decode limit).
+    case 'base64 of text, many runs': { const b = Buffer.from('an ordinary line of text, decoded and checked again').toString('base64'); return rep(b + ' '); }
+    case 'base64 of base64': { const b = Buffer.from(Buffer.from('an ordinary line of text, nested two layers deep').toString('base64')).toString('base64'); return rep(b + '\n'); }
     case 'unicode mix': return rep('שלום Ｔｅｓｔ ٠١٢ á ​😀 ');
     default: throw new Error(kind);
   }
@@ -39,7 +42,7 @@ if (!isMainThread) {
   console.log(`detector: ${A.name}`);
   const cap = Number(arg('--cap-ms', '60000')), heap = Number(arg('--heap-mb', '768'));
   const sizes = arg('--sizes', '100000,1000000,10000000').split(',').map(Number);
-  const kinds = ['prose', 'one long line (base64)', 'detections (emails)', 'csv with PII', 'blob then name', 'unicode mix'];
+  const kinds = ['prose', 'one long line (base64)', 'detections (emails)', 'csv with PII', 'blob then name', 'base64 of text, many runs', 'base64 of base64', 'unicode mix'];
   console.log('| input | mode | size | scan ms | redact ms | findings | heap MB | result |\n|---|---|---|---|---|---|---|---|');
   for (const mode of ['whole', 'chunked']) for (const kind of kinds) for (const n of sizes) {
     const r = await new Promise((done) => {

@@ -9,7 +9,7 @@ node redteam/bench.mjs                # redoubt-cli only, nothing to install
 node redteam/bench.mjs --gitleaks     # also gitleaks, if it is on your PATH
 ```
 
-Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
+Accuracy measured 2026-12-15, speed 2026-12-09; Node 22, macOS.
 
 ## How to read the accuracy numbers
 
@@ -34,10 +34,11 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 
 | | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| Found: secret formats redoubt-cli has rules for (34 formats) | 100.0% | 97.7% | 80.5% |
+| Found: secret formats redoubt-cli has rules for (35 formats) | 100.0% | 97.8% | 78.2% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
-| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | 100.0% | 100.0% | 8.5% |
-| False alarms on look-alikes (25 kinds) | 1.9% | 0.0% | 0.0% |
+| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | 100.0% | 100.0% | 10.3% |
+| Found: a known key in base64, hex or URL encoding, or base64 of base64 | 100.0% | 100.0% | 64.8% |
+| False alarms on look-alikes (27 kinds) | 1.6% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -124,6 +125,9 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
   long random-looking string with no vendor prefix cannot be told apart from an unknown key. Under 40 characters
   (32-character mixed-case ids, for example) a string needs a secret-like word next to it, since 0.1.4. This is the noise you will
   see most. Integrity hashes (`sha512-…`) are recognised and not reported.
+- **An encoded key** (base64, base64url, hex, URL encoding, base64 of base64) is decoded and checked again, since
+  0.1.4, two layers at most: three layers, or another encoding, is not found. Before that, only the base64 forms of
+  long keys were seen, and only as "Possible secret" (49.5% of this line, 13.8% by name).
 - **A key with invisible or look-alike characters** (zero-width, Cyrillic look-alikes, full-width forms) is a disguise,
   not a format, so it has its own line. Other disguises still work: see [LIMITATIONS.md](LIMITATIONS.md).
 - **Mailgun and WooCommerce keys** are bare hex after prefixes that ids also use, so the rules need the vendor's name or

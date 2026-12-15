@@ -11,6 +11,11 @@
   takes it out).
 - Discord bot tokens have a rule (they were found only as "Possible secret" before, which the change above would
   have dropped).
+- **Decode and rescan.** A value written in base64, base64url, hex or URL encoding is decoded and checked again, at
+  most two layers deep, with size caps (16 to 8,192 characters a run, 32 runs and 64 KB of decoded text a line).
+  Inside decoded text only formats with a rule count, never "Possible secret". An encoded run that decodes to a known
+  format is reported as that format instead of as a random-looking string. Covers `echo <base64> | base64 -d`,
+  Kubernetes Secret data fields and percent-encoded connection strings. Added to the ReDoS and size-stress suites.
 
 ### Changed
 - **Policy: "Possible secret" under 40 characters needs context.** A bare random-looking string shorter than 40

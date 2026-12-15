@@ -4,6 +4,7 @@
 import { scanLine, checkFileName, ALLOW_MARKER, normalizeForScan } from '../push-guard/scan.js';
 import { categoryOf } from '../push-guard/categories.js';
 import { chunks } from '../chunked-detect/chunks.mjs';
+import { decodedFindings } from './decode.js';
 
 const PIECE = 4000; // push-guard skips lines over 5000 characters
 const OVERLAP = 400; // pieces overlap, so a value on a cut is still seen whole
@@ -18,13 +19,25 @@ const NOT_A_PERSON = /^(git|no-?reply|do-?not-?reply)@|@[^@]*\.(png|jpe?g|gif|sv
 const URL_USERINFO = /:\/\/[^\s/@]{0,256}@/g;
 const MARKER_ALL = new RegExp(ALLOW_MARKER.source, 'gi');
 
-function secretCategories(line, file) {
-  if (line.length <= PIECE) return scanLine(line, file).map((r) => categoryOf(r.kind));
+function secretFindings(line, file) {
+  if (line.length <= PIECE) return scanLine(line, file).map((r) => ({ start: r.start, category: categoryOf(r.kind) }));
   const found = new Map(); // offset in the line -> category (the overlap shows some values twice)
   for (const [offset, piece] of chunks(line, PIECE, OVERLAP)) {
     for (const r of scanLine(piece, file)) if (!found.has(offset + r.start)) found.set(offset + r.start, categoryOf(r.kind));
   }
-  return [...found.values()];
+  return [...found].map(([start, category]) => ({ start, category }));
+}
+
+// Inside decoded text only ruled formats count (see decode.js).
+const ruledOnly = (text) => (text.length >= 10 ? secretFindings(normalizeForScan(text), '').map((f) => f.category).filter((c) => c !== 'Possible secret') : []);
+
+function secretCategories(line, file) {
+  const direct = secretFindings(line, file);
+  const decoded = decodedFindings(line, ruledOnly);
+  if (!decoded.length) return direct.map((f) => f.category);
+  // An encoded run that decodes to a known format is reported as that format, not also as a random-looking string.
+  const inDecoded = (f) => decoded.some((d) => f.start >= d.start && f.start < d.end);
+  return [...direct.filter((f) => !(f.category === 'Possible secret' && inDecoded(f))).map((f) => f.category), ...decoded.flatMap((d) => d.categories)];
 }
 
 // -> categories found on one line. honorAllowMarker=false is used by the agent hook: the agent writes that text, so it
