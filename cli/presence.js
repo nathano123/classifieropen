@@ -14,6 +14,8 @@ const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}
 // (example.com, example.org, example.net and the .example TLD, RFC 2606), which can never reach anyone.
 const NOT_A_PERSON = /^(git|no-?reply|do-?not-?reply)@|@[^@]*\.(png|jpe?g|gif|svg|webp|css|js)$|@users\.noreply\.|@(?:[A-Za-z0-9-]+\.)*example(?:\.(?:com|org|net))?$/i;
 
+// Anchored on "://" so it stays linear (a scheme-first pattern rescans every word of a long dotted line).
+const URL_USERINFO = /:\/\/[^\s/@]{0,256}@/g;
 const MARKER_ALL = new RegExp(ALLOW_MARKER.source, 'gi');
 
 function secretCategories(line, file) {
@@ -36,6 +38,8 @@ export function lineCategories(line, file = '', { honorAllowMarker = true } = {}
     line = line.replace(MARKER_ALL, ' ');
   }
   const out = line.length >= 10 ? secretCategories(line, file) : [];
+  // The user:password@ of a URL is not an email address: postgres://app:secret@db.internal is a connection string.
+  if (line.includes('://')) line = line.replace(URL_USERINFO, ':// ');
   if (line.includes('@')) for (const m of line.matchAll(EMAIL)) if (!NOT_A_PERSON.test(m[0])) out.push('Email address');
   return out;
 }
