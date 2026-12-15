@@ -84,6 +84,15 @@ const DISGUISED = [
   }, true],
 ];
 
+// Encodings, not formats: a known key in base64, base64url, hex, URL encoding or base64 of base64. Own line too.
+const ENCODED = [
+  ['Encoded key', () => {
+    const key = [j('gh', 'p_') + pick(ALNUM, 36), j('AK', 'IA') + pick('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', 16), `postgres://svc:${pick(ALNUM, 14)}@db.internal/app`][Number('0x' + pick(HEX, 2)) % 3];
+    const b = (v) => Buffer.from(v).toString('base64');
+    return [b(key), Buffer.from(key).toString('base64url'), Buffer.from(key).toString('hex'), encodeURIComponent(key), b(b(key))][Number('0x' + pick(HEX, 2)) % 5];
+  }],
+];
+
 const CONTEXTS = {
   bare: (v) => v,
   sentence: (v) => `hey can you check why this fails: ${v} thanks`,
@@ -118,6 +127,7 @@ const NEGATIVES = [
   // Names that sound secret, holding identifiers, header names, storage keys or messages.
   ['secret-named name or message', () => [`const ACCESS_TOKEN_KEY = '${pick(LOW, 6)}_token';`, `apiKeyHeader: 'x-${pick(LOW, 5)}-api-key',`, `token_endpoint_auth_method: "client_secret_basic"`, `"token_expired": "Your ${pick(LOW, 6)} token has expired. Please sign in again.",`, `secret_store: "${pick(LOW, 5)}-secrets-manager"`, `access_token_cookie: "__Host-${pick(LOW, 6)}-token"`][Math.floor(Number('0x' + pick(HEX, 2)) % 6)]],
   ['hex cache key / id with a vendor prefix', () => [`const k = \`cache-${j('key', '-')}${pick(HEX, 32)}\`;`, `redis.get("session:${j('key', '-')}${pick(HEX, 32)}")`, `id: ${j('c', 's_')}${pick(HEX, 40)}`][Math.floor(Number('0x' + pick(HEX, 2)) % 3)]],
+  ['base64 of ordinary text', () => Buffer.from(`the ${pick(LOW, 6)} report for ${pick(LOW, 5)} is ready, see page ${pick(DIG, 2)}`).toString('base64')],
   ['public-key pin', () => `Public-Key-Pins: max-age=0; pin-sha256="${pick(ALNUM + '+/', 43)}="`],
   ['hash in context', () => [`hash = "${pick(ALNUM, 32)}"`, `etag: "${pick(ALNUM + '+/', 48)}"`, `checksum="${pick(ALNUM, 40)}"`, `fingerprint: "${pick(ALNUM, 32)}"`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
 ];
@@ -132,6 +142,11 @@ for (const [name, g] of POSITIVES) {
 for (const [name, g] of DISGUISED) {
   for (const [ctx, wrap] of Object.entries(CONTEXTS)) {
     for (let i = 0; i < N; i++) samples.push({ kind: 'disguised', row: name, ctx, text: wrap(g()) });
+  }
+}
+for (const [name, g] of ENCODED) {
+  for (const [ctx, wrap] of Object.entries(CONTEXTS)) {
+    for (let i = 0; i < N; i++) samples.push({ kind: 'encoded', row: name, ctx, text: wrap(g()) });
   }
 }
 for (const [name, g] of NEGATIVES) for (let i = 0; i < 2 * N; i++) samples.push({ kind: 'neg', row: name, text: g() });
@@ -185,6 +200,8 @@ console.log(`| Found: secret formats redoubt-cli has rules for (${covered.size -
 console.log(`| Found: email addresses | ${tools.map((t) => pct(sum(pos.filter((s) => s.row === emailRow), t), pos.filter((s) => s.row === emailRow).length)).join(' | ')} |`);
 const dis = samples.filter((s) => s.kind === 'disguised');
 console.log(`| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | ${tools.map((t) => pct(sum(dis, t), dis.length)).join(' | ')} |`);
+const enc = samples.filter((s) => s.kind === 'encoded');
+console.log(`| Found: a known key in base64, hex or URL encoding, or base64 of base64 | ${tools.map((t) => pct(sum(enc, t), enc.length)).join(' | ')} |`);
 if (POSITIVES.length > covered.size) console.log(`| Found: formats without a redoubt-cli rule (${POSITIVES.length - covered.size}) | ${tools.map((t) => pct(sum(pos.filter((s) => !covered.has(s.row)), t), pos.filter((s) => !covered.has(s.row)).length)).join(' | ')} |`);
 console.log(`| False alarms on look-alikes (${NEGATIVES.length} kinds) | ${tools.map((t) => pct(sum(neg, t), neg.length)).join(' | ')} |`);
 

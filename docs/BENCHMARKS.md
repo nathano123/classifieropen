@@ -37,7 +37,8 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 | Found: secret formats redoubt-cli has rules for (34 formats) | 100.0% | 97.7% | 80.5% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
 | Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | 100.0% | 100.0% | 8.5% |
-| False alarms on look-alikes (25 kinds) | 5.8% | 0.0% | 0.0% |
+| Found: a known key in base64, hex or URL encoding, or base64 of base64 | 100.0% | 100.0% | 66.0% |
+| False alarms on look-alikes (26 kinds) | 5.8% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -123,6 +124,9 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 - **Base64 blobs and 32-character mixed-case ids.** These are reported as "Possible secret", by design (see above):
   a random-looking string with no vendor prefix cannot be told apart from an unknown key. This is the noise you will
   see most. Integrity hashes (`sha512-…`) are recognised and not reported.
+- **An encoded key** (base64, base64url, hex, URL encoding, base64 of base64) is decoded and checked again, since
+  0.1.4, two layers at most: three layers, or another encoding, is not found. Before that, only the base64 forms of
+  long keys were seen, and only as "Possible secret" (49.5% of this line, 13.8% by name).
 - **A key with invisible or look-alike characters** (zero-width, Cyrillic look-alikes, full-width forms) is a disguise,
   not a format, so it has its own line. Other disguises still work: see [LIMITATIONS.md](LIMITATIONS.md).
 - **Mailgun and WooCommerce keys** are bare hex after prefixes that ids also use, so the rules need the vendor's name or

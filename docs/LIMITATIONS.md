@@ -21,8 +21,11 @@ synthetic values, four key types). Each of these hid at least some secrets:
 
 - combining marks (accents) added to characters, and non-Latin digits (Arabic-Indic and others)
 - characters separated by spaces or dots
-- encodings: hex and URL encoding hide every key tried. Base64, reversing and ROT13 hide short keys such as AWS key
-  ids; longer ones are usually still reported, as a "Possible secret" rather than by name
+- encodings, partly (since 0.1.4): base64, base64url, hex and URL encoding are decoded and the text checked again,
+  **at most two layers deep** (base64 of base64 is found, three layers is not), only runs of 16 to 8,192 characters
+  between separators, at most 32 runs a line and 64 KB of decoded text a line. Inside decoded text only formats with a
+  rule count (vendor keys, private keys, connection strings, labelled passwords), never "Possible secret". Other
+  encodings (gzip, reversing, ROT13, XOR, encryption) are not decoded: they hide short keys such as AWS key ids
 - writing digits as words, splitting a value over two lines
 
 Zero-width characters, soft hyphens, direction marks, full-width forms and Cyrillic/Greek look-alike letters inside a

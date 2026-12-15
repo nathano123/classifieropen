@@ -52,6 +52,10 @@ if (!isMainThread) {
   corpus.push('password: hunter2\nDATABASE_URL=postgres://app:s3cret@db.internal:5432/app\n{"token": "eyJhbGciOiJIUzI1NiJ9.e30.abc"}'); // push-guard:allow (made-up corpus line)
   // Rules behind a cheap substring precheck run only when the prefix is there: name every prefix, so each is recorded.
   corpus.push('prefixes, no key: ASIA dapi dop_v1_ pypi- Authorization: Basic abc');
+  // Decode and rescan (cli/decode.js) runs only on encoded runs that decode to text: give it base64 (two layers), hex
+  // and percent-encoding, built at run time so this file holds no encoded value.
+  { const b = (s) => Buffer.from(s).toString('base64'); const inner = ['DATABASE_URL=postgres://app:', 's3cret', '@db.internal/app'].join('');
+    corpus.push(`k8s: ${b(inner)} nested ${b(b(inner))} hex ${Buffer.from(inner).toString('hex')} url ${encodeURIComponent(inner)}`); }
   corpus.push('שלום Ｔｅｓｔ ٠١٢ á \u200b 😀 <p>html</p> `code` | a | b |');
   for (const t of corpus) await A.detect(t);
   RegExp.prototype.exec = orig;
