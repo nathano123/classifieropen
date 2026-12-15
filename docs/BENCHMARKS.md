@@ -1,7 +1,7 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` 0.1.3 (the 0.1.2 numbers are
-in the `v0.1.2` tag), and can be reproduced from this repository.
+Everything on this page measures **this package**, `redoubt-cli` 0.1.4 (the 0.1.3 numbers are
+in the `v0.1.3` tag), and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 
 ```bash
@@ -55,7 +55,7 @@ Accuracy measured 2026-12-15, speed 2026-12-09; Node 22, macOS.
 | Stripe secret key | 100.0% | 100.0% | 100.0% |
 | Slack bot token | 100.0% | 100.0% | 100.0% |
 | Slack webhook URL | 100.0% | 100.0% | 100.0% |
-| Google API key | 100.0% | 97.5% | 100.0% |
+| Google API key | 100.0% | 100.0% | 100.0% |
 | npm token | 100.0% | 100.0% | 100.0% |
 | Hugging Face token | 100.0% | 100.0% | 100.0% |
 | SendGrid key | 100.0% | 100.0% | 100.0% |
@@ -65,29 +65,30 @@ Accuracy measured 2026-12-15, speed 2026-12-09; Node 22, macOS.
 | JWT | 100.0% | 100.0% | 100.0% |
 | Private key (PEM block) | 100.0% | 100.0% | 100.0% |
 | Postgres URL with password | 100.0% | 100.0% | 0.0% |
+| Redis / web / FTP URL with password | 100.0% | 100.0% | 0.0% |
 | Password in code (quoted) | 100.0% | 100.0% | 0.0% |
 | Password key in config | 100.0% | 100.0% | 0.0% |
-| Generic secret (named) | 98.8% | 25.0% | 99.8% |
+| Generic secret (named) | 99.0% | 25.0% | 99.0% |
 | Email address | 100.0% | 100.0% | 0.0% |
 | Twilio API key | 100.0% | 100.0% | 100.0% |
-| Azure storage key | 100.0% | 100.0% | 93.5% |
+| Azure storage key | 100.0% | 100.0% | 97.0% |
 | Shopify token | 100.0% | 100.0% | 100.0% |
 | Mailgun key | 100.0% | 100.0% | 74.8% |
 | Supabase token | 100.0% | 100.0% | 0.0% |
 | OpenRouter key | 100.0% | 100.0% | 0.0% |
 | Atlassian token | 100.0% | 100.0% | 100.0% |
 | Airtable token | 100.0% | 100.0% | 0.0% |
-| WooCommerce key | 100.0% | 100.0% | 75.0% |
+| WooCommerce key | 100.0% | 100.0% | 74.8% |
 | age secret key | 100.0% | 100.0% | 100.0% |
 
 ## Found, per context (formats redoubt-cli has rules for)
 
 | Context | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| bare | 100.0% | 99.9% | 79.5% |
-| sentence | 100.0% | 96.9% | 73.7% |
-| json | 99.9% | 97.1% | 79.6% |
-| env | 100.0% | 97.0% | 79.8% |
+| bare | 100.0% | 99.9% | 77.4% |
+| sentence | 99.9% | 97.2% | 71.8% |
+| json | 99.9% | 97.2% | 77.5% |
+| env | 100.0% | 97.2% | 77.6% |
 
 ## False alarms, per look-alike
 
@@ -110,12 +111,14 @@ Accuracy measured 2026-12-15, speed 2026-12-09; Node 22, macOS.
 | documentation email | 0.0% | 0.0% | 0.0% |
 | placeholder key | 0.0% | 0.0% | 0.0% |
 | CSS class sk-… | 0.0% | 0.0% | 0.0% |
-| base64 blob (48 chars) | 47.0% | 0.0% | 0.0% |
+| base64 blob (48 chars) | 44.0% | 0.0% | 0.0% |
 | mixed-case id (32 chars) | 0.0% | 0.0% | 0.0% |
 | id in context | 0.0% | 0.0% | 0.0% |
 | secret-named id/url | 0.0% | 0.0% | 0.0% |
 | secret-named name or message | 0.0% | 0.0% | 0.0% |
 | hex cache key / id with a vendor prefix | 0.0% | 0.0% | 0.0% |
+| URL without a password, or with a placeholder | 0.0% | 0.0% | 0.0% |
+| base64 of ordinary text | 0.0% | 0.0% | 0.0% |
 | public-key pin | 0.0% | 0.0% | 0.0% |
 | hash in context | 0.0% | 0.0% | 0.0% |
 

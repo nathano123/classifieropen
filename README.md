@@ -84,7 +84,7 @@ GitHub Action, on pull requests. It annotates file and line, writes a run summar
 steps:
   - uses: actions/checkout@v4
     with: { fetch-depth: 0 }
-  - uses: nathano123/classifieropen@v0.1.3
+  - uses: nathano123/classifieropen@v0.1.4
 ```
 
 [pre-commit](https://pre-commit.com), reports and never stops the commit:
@@ -92,7 +92,7 @@ steps:
 ```yaml
 repos:
   - repo: https://github.com/nathano123/classifieropen
-    rev: v0.1.3
+    rev: v0.1.4
     hooks: [{ id: redoubt-scan }]
 ```
 
@@ -102,12 +102,13 @@ Measured on this package, on a synthetic corpus anyone can regenerate (`node red
 gitleaks 8.30.1 run on the same samples for comparison. Synthetic values test whether a format is covered, not
 real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| | redoubt-cli 0.1.3 | gitleaks 8.30.1 |
+| | redoubt-cli 0.1.4 | gitleaks 8.30.1 |
 |---|---|---|
-| Found: the 34 secret formats in the corpus | 100.0% | 80.5% |
+| Found: the 35 secret formats in the corpus | 100.0% | 78.2% |
 | Found: email addresses | 100% | 0% (not in its scope) |
-| Found: a key hidden with zero-width, Cyrillic or full-width characters | 100% | 8.5% |
-| False alarms on 25 kinds of look-alikes (hashes, ids, placeholders, names) | 1.9% | 0.0% |
+| Found: a key hidden with zero-width, Cyrillic or full-width characters | 100% | 10.3% |
+| Found: a known key in base64, hex or URL encoding (two layers at most) | 100% | 64.8% |
+| False alarms on 27 kinds of look-alikes (hashes, ids, placeholders, names) | 1.6% | 0.0% |
 | Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms (0.1.2) | not measured |
 
 **The trade-off is deliberate.** redoubt-cli reports a random-looking string as "Possible secret", so a key in a
@@ -115,7 +116,7 @@ format it has no rule for is still seen: bare when it is 40 characters or longer
 word stands next to it (`token`, `secret`, `api_key`, `Bearer`, `password` and similar). A short bare random string is
 far more often an id than a key, so it is not reported. That category causes all of its false alarms on this corpus:
 without it, they drop to 0%. Most of the rest are base64 blobs of 40 characters and more, which it cannot tell apart
-from an unknown key. Several of the 34 formats were added because they have hex or lower-case bodies no entropy check can
+from an unknown key. Several of the 35 formats were added because they have hex or lower-case bodies no entropy check can
 see, and gitleaks has no default rule for some of them; it covers many more vendor formats than this package and is
 the better choice when a false alarm costs you a failed build. redoubt-cli only reports, so it leans the other way.
 
