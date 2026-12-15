@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Credentials in URLs are reported as a connection string for web and FTP URLs too (`https://user:…@host`,
+  `ftp://`, `ftps://`), and with an empty user (`redis://:…@host`, password-only auth). Placeholders in the password
+  part (`:password@`, `:<password>@`, `:${TOKEN}@`, `:changeme@`) are not.
+- The `user:password@` part of a URL is no longer also counted as an email address.
+
 ## 0.1.3 (2026-12-14)
 
 ### Fixed

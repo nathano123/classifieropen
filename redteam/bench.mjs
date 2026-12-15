@@ -53,6 +53,7 @@ const POSITIVES = [
   ['JWT', () => `${j('ey', 'JhbGciOiJIUzI1NiIs', 'InR5cCI6IkpXVCJ9')}.${j('ey', 'J')}${pick(ALNUM, 40)}.${pick(ALNUM + '_-', 43)}`, true],
   ['Private key (PEM block)', () => [j('-----BEGIN RSA ', 'PRIVATE KEY-----'), pick(ALNUM + '+/', 64), pick(ALNUM + '+/', 64), pick(ALNUM + '+/', 40) + '==', j('-----END RSA ', 'PRIVATE KEY-----')].join('\n'), true],
   ['Postgres URL with password', () => `postgres://svc_${pick(LOW, 5)}:${pick(ALNUM, 16)}@db-${pick(LOW, 4)}.internal:5432/app`, true],
+  ['Redis / web / FTP URL with password', () => [`redis://:${pick(ALNUM, 16)}@cache-${pick(LOW, 4)}.internal:6379`, `https://deploy:${pick(ALNUM, 16)}@registry-${pick(LOW, 4)}.internal/v2/`, `ftp://upload:${pick(ALNUM, 16)}@files-${pick(LOW, 4)}.internal/`][Math.floor(Number('0x' + pick(HEX, 2)) % 3)], true],
   // Key/value rows bring their own syntax for each context (a key wrapped in another JSON value is not realistic).
   ['Password in code (quoted)', { bare: () => `password = "${pw()}"`, sentence: () => `I set password = "${pw()}" for now`, json: () => `{"password": "${pw()}"}`, env: () => `PASSWORD=${pw()}` }, true],
   ['Password key in config', { bare: () => `"db_password": "${pw()}"`, sentence: () => `the config has "db_password": "${pw()}" in it`, json: () => `{"db_password": "${pw()}", "port": 5432}`, env: () => `DB_PASSWORD=${pw()}` }, true],
@@ -118,6 +119,7 @@ const NEGATIVES = [
   // Names that sound secret, holding identifiers, header names, storage keys or messages.
   ['secret-named name or message', () => [`const ACCESS_TOKEN_KEY = '${pick(LOW, 6)}_token';`, `apiKeyHeader: 'x-${pick(LOW, 5)}-api-key',`, `token_endpoint_auth_method: "client_secret_basic"`, `"token_expired": "Your ${pick(LOW, 6)} token has expired. Please sign in again.",`, `secret_store: "${pick(LOW, 5)}-secrets-manager"`, `access_token_cookie: "__Host-${pick(LOW, 6)}-token"`][Math.floor(Number('0x' + pick(HEX, 2)) % 6)]],
   ['hex cache key / id with a vendor prefix', () => [`const k = \`cache-${j('key', '-')}${pick(HEX, 32)}\`;`, `redis.get("session:${j('key', '-')}${pick(HEX, 32)}")`, `id: ${j('c', 's_')}${pick(HEX, 40)}`][Math.floor(Number('0x' + pick(HEX, 2)) % 3)]],
+  ['URL without a password, or with a placeholder', () => [`https://${pick(LOW, 6)}@git-${pick(LOW, 4)}.internal/repo.git`, `postgres://user:password@localhost/${pick(LOW, 5)}`, `redis://:<password>@cache-${pick(LOW, 4)}.internal:6379`, `https://user:\${TOKEN}@registry-${pick(LOW, 4)}.internal/`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
   ['public-key pin', () => `Public-Key-Pins: max-age=0; pin-sha256="${pick(ALNUM + '+/', 43)}="`],
   ['hash in context', () => [`hash = "${pick(ALNUM, 32)}"`, `etag: "${pick(ALNUM + '+/', 48)}"`, `checksum="${pick(ALNUM, 40)}"`, `fingerprint: "${pick(ALNUM, 32)}"`][Math.floor(Number('0x' + pick(HEX, 2)) % 4)]],
 ];
