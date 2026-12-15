@@ -107,13 +107,15 @@ real-world accuracy. Details and per-format tables: [docs/BENCHMARKS.md](docs/BE
 | Found: the 34 secret formats in the corpus | 100.0% | 80.5% |
 | Found: email addresses | 100% | 0% (not in its scope) |
 | Found: a key hidden with zero-width, Cyrillic or full-width characters | 100% | 8.5% |
-| False alarms on 25 kinds of look-alikes (hashes, ids, placeholders, names) | 5.8% | 0.0% |
+| False alarms on 25 kinds of look-alikes (hashes, ids, placeholders, names) | 1.9% | 0.0% |
 | Scan time, 1 MB / 10 MB of prose | 35 ms / 343 ms (0.1.2) | not measured |
 
-**The trade-off is deliberate.** redoubt-cli reports any random-looking string as "Possible secret", so a key in a
-format it has no rule for is still seen. That category causes all of its false alarms on this corpus: without it,
-they drop to 0%. Most of them are 32-character mixed-case ids and base64 blobs, which it cannot tell apart from an
-unknown key. Several of the 34 formats were added because they have hex or lower-case bodies no entropy check can
+**The trade-off is deliberate.** redoubt-cli reports a random-looking string as "Possible secret", so a key in a
+format it has no rule for is still seen: bare when it is 40 characters or longer, and under 40 when a secret-like
+word stands next to it (`token`, `secret`, `api_key`, `Bearer`, `password` and similar). A short bare random string is
+far more often an id than a key, so it is not reported. That category causes all of its false alarms on this corpus:
+without it, they drop to 0%. Most of the rest are base64 blobs of 40 characters and more, which it cannot tell apart
+from an unknown key. Several of the 34 formats were added because they have hex or lower-case bodies no entropy check can
 see, and gitleaks has no default rule for some of them; it covers many more vendor formats than this package and is
 the better choice when a false alarm costs you a failed build. redoubt-cli only reports, so it leans the other way.
 

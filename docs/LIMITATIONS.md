@@ -56,9 +56,16 @@ Anyone, including an AI agent, who wants to get a value past the check can.
   of which a quarter to three quarters are upper case and which does not read as CamelCase. A letters-only key
   with almost no upper case, or one that happens to read as CamelCase (about 3 to 6% of random ones), is missed.
   A CamelCase class name made of many one-letter words can still be reported.
-- **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): any random-looking string is reported as "Possible
-  secret", on purpose, so mixed-case ids and base64 blobs are reported too (almost all 32-character mixed-case ids
-  and about half of 48-character base64 blobs in the benchmark). Integrity hashes are not: a value of exactly a
+- **Short random strings need a name** (since 0.1.4). A random-looking string under 40 characters is reported as
+  "Possible secret" only when a secret-like word stands just before it (`token`, `secret`, `api_key`, `auth`,
+  `Bearer`, `credential`, `password`, `key` and similar). **A short key of an unknown format, written bare or under
+  an ordinary name (`const x = "..."`, `cacheKey: "..."`), is not reported.** Keys with a known prefix are found
+  whatever their length and name. The reason: on 894 MB of real code on the maintainer's machine, this removed
+  about 13,400 reports, nearly all ids and hashes in lock files and bundles; in the benchmark, false alarms fell from
+  5.8% to 1.9% while formats with rules stayed at 100%.
+- **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): a random-looking string of 40 characters or more is
+  reported as "Possible secret", on purpose, so long base64 blobs are reported too (about half of 48-character base64
+  blobs in the benchmark). Integrity hashes are not: a value of exactly a
   digest's length after `sha256-`, `sha384-` or `sha512-`, and HTTP public-key pins (`pin-sha256="` plus 43 characters
   and `=`). **That is also a hiding place:** a secret of an unknown
   format, written as `sha512-` plus 86 characters and `==`, is not reported. Keys with a known prefix are still

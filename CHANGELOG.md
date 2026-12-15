@@ -9,12 +9,22 @@
   repeated, using a small state file that holds tool-call ids and categories, never values. Added to the plugin and
   to `init` (run `npx redoubt-cli init` again in a project that already has the hook to add it there; `--remove`
   takes it out).
+- Discord bot tokens have a rule (they were found only as "Possible secret" before, which the change above would
+  have dropped).
+
+### Changed
+- **Policy: "Possible secret" under 40 characters needs context.** A bare random-looking string shorter than 40
+  characters is no longer reported; it is when a secret-like word (`token`, `secret`, `api_key`, `auth`, `Bearer`,
+  `credential`, `password`, `key`) stands just before it. 40 characters and over, and every format with a rule, are
+  unchanged. Benchmark false alarms 5.8% -> 1.9%, formats with rules still 100%. A short key of an unknown format
+  written bare is now missed: see LIMITATIONS.
 
 ### Fixed
 - Credentials in URLs are reported as a connection string for web and FTP URLs too (`https://user:…@host`,
   `ftp://`, `ftps://`), and with an empty user (`redis://:…@host`, password-only auth). Placeholders in the password
   part (`:password@`, `:<password>@`, `:${TOKEN}@`, `:changeme@`) are not.
 - The `user:password@` part of a URL is no longer also counted as an email address.
+- A Google API key ending in `-` or `_` was missed when nothing else on the line looked random.
 
 ## 0.1.3 (2026-12-14)
 
