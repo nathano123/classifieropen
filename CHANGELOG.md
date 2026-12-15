@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.1.3 (2026-12-14)
+
+### Fixed
+- A prompt padded with megabytes of tiny lines no longer runs the hook into its 10 s
+  timeout, which used to let a key after the padding go unreported. A keyword/prefix
+  prefilter skips lines that cannot match; benchmark output is unchanged.
+- "Possible secret" context suppression now reads name word-parts across snake, camel
+  and kebab case: `user_id`, `requestId` and `build_id` silence it the way `id=` and
+  `hash=` already did. Secret-like names still report: `secret_id` and
+  `access_token_id` are not silenced.
+- Named passwords and Basic-auth credentials are found on long lines. The minified-line
+  heuristic no longer suppresses them on long prose or long JSON; "Possible secret"
+  stays suppressed on minified-looking lines.
+- CI and push-guard scan merge commits (diffed against their first parent) and a
+  repository's first push (scanned from the empty tree, root commit included). Before,
+  a secret added by a merge itself, or present in the first push of `main`, was in no
+  scanned commit.
+- Invisible and look-alike characters no longer hide a secret: zero-width, bidi and
+  soft-hyphen characters are stripped, full-width characters folded, and Cyrillic/Greek
+  homoglyphs mapped to the Latin letter they imitate before scanning. Ordinary Russian
+  and Hebrew prose stays clean.
+- A secret-named key with a plain literal value is reported: `api_key`, `token`,
+  `access_token`, `secret_key`, `private_key` and `encryption_key` were missed when the
+  value did not look random. Display labels, code expressions, and names about a secret
+  (`api_key_id`, `token_url`, `secret_name`, `private_key_path`, `cache_key`) stay silent.
+- Merge commits no longer re-report changes already on `main` (`--remerge-diff`).
+- Mailgun and WooCommerce hex ids without vendor context, translated diagnostic
+  messages under secret-named keys, and HTTP public-key pins are no longer false alarms.
+
+### Added
+- Rules for fourteen more vendor formats: Shopify, Mailgun, Supabase, OpenRouter,
+  Atlassian, Airtable, HubSpot, New Relic, WooCommerce, PayPal, age, Twitch, Meta,
+  and PGP private-key blocks.
+- A hand-labelled, real-shaped accuracy set (`redteam/labelled.mjs`): 22 positives and
+  24 negatives shaped like code, config, logs and chat, wired into the test suite.
+  It scores 22/22 found with 0/24 false alarms. Synthetic and hand-labelled only;
+  see LIMITATIONS.md.
+- `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md`.
+
+### Changed
+- Benchmarks rerun on the current corpus: 100.0% found on 34 ruled formats, 100% email,
+  5.8% false alarms over 25 look-alike kinds (synthetic, seeded, reproducible), with
+  gitleaks measured on the same samples.
+
 ## 0.1.2 (2026-12-10)
 
 ### Fixed
