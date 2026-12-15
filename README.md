@@ -35,6 +35,15 @@ From then on, Claude Code shows one line when a prompt or tool call holds someth
 Redoubt: 2 sensitive items in this call (API key, Email address)
 ```
 
+It also looks at what a tool returned, such as the content of a file the agent read or a command's output:
+
+```
+Redoubt: 3 sensitive items in what Read returned (API key, Password, Email address). The agent has already received it; nothing was stopped.
+```
+
+That second line comes **after** the result has reached the agent. It tells you what the agent now has; it does not
+prevent anything.
+
 `init` copies the hook into `.claude/redoubt/`, merges it into `.claude/settings.json` and keeps your original as
 `settings.json.redoubt-backup`. `npx redoubt-cli init --remove` undoes it. Use the plugin or `init`, not both: with
 both, you see each line twice.
@@ -56,8 +65,9 @@ Scan standard input with `cat file | npx redoubt-cli scan -`.
 The plugin adds the same observational hook as `init`, for every project, plus a skill Claude uses when you ask
 whether code or a diff is safe to push. Nothing is copied into your project.
 
-- **Hook** (UserPromptSubmit and PreToolUse): one line when a prompt or tool call holds a secret or an email address.
-  It never blocks, never adds anything to Claude's context and fails open.
+- **Hook** (UserPromptSubmit, PreToolUse and PostToolUse): one line when a prompt, a tool call or a tool result holds
+  a secret or an email address. The tool-result line comes after the agent has received the result: it reports, it
+  does not prevent. It never blocks, never adds anything to Claude's context and fails open.
 - **Skill** `/redoubt:redoubt-scan [path...]`: Claude runs `scan` on the project, some files, the staged diff or the
   unpushed commits, and reports the location and category, never the value. Claude also uses it on its own before it
   commits or pushes for you.

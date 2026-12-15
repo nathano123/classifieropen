@@ -77,9 +77,16 @@ Anyone, including an AI agent, who wants to get a value past the check can.
 
 ## The Claude Code hook
 
-- It sees what is in the prompt or the tool call. When the agent **reads a file**, the call holds the file's path, not
-  its content: you are told about a sensitive file name (such as `.env`), not about secrets inside an ordinary file.
-- It does not see tool results, the model's replies, or files attached by other means.
+- It sees what is in the prompt, the tool call and the tool result (PostToolUse): the content of a file the agent
+  read, a command's output, a web page it fetched.
+- **The tool-result line comes too late to prevent anything.** Claude Code runs PostToolUse after the result has
+  already been passed to the agent. The line tells you what the agent now holds, so you can rotate a key; it does not
+  keep it from the agent or from the model.
+- A result is not reported again for a category its own tool call already showed. To know that, the hook keeps a
+  small file in the system temporary folder (`redoubt-hook-<uid>.json`, readable only by you) with the tool call's id
+  and the categories it reported, never a value. If the file cannot be read or written, a result may repeat a
+  category; nothing else changes.
+- It does not see the model's replies, or files attached by other means.
 - It never blocks. If it fails or takes longer than 10 seconds, the action goes ahead.
 - It is only for Claude Code. Other agents are not hooked.
 - Tested on macOS. Not tested on Windows.
