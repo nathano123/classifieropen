@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 (2026-12-15)
 
 ### Added
 - The Claude Code hook also looks at tool results (PostToolUse): the content of a file the agent read, a command's
