@@ -59,9 +59,16 @@ Anyone, including an AI agent, who wants to get a value past the check can.
   of which a quarter to three quarters are upper case and which does not read as CamelCase. A letters-only key
   with almost no upper case, or one that happens to read as CamelCase (about 3 to 6% of random ones), is missed.
   A CamelCase class name made of many one-letter words can still be reported.
-- **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): any random-looking string is reported as "Possible
-  secret", on purpose, so mixed-case ids and base64 blobs are reported too (almost all 32-character mixed-case ids
-  and about half of 48-character base64 blobs in the benchmark). Integrity hashes are not: a value of exactly a
+- **Short random strings need a name** (since 0.1.4). A random-looking string under 40 characters is reported as
+  "Possible secret" only when a secret-like word stands just before it (`token`, `secret`, `api_key`, `auth`,
+  `Bearer`, `credential`, `password`, `key` and similar). **A short key of an unknown format, written bare or under
+  an ordinary name (`const x = "..."`, `cacheKey: "..."`), is not reported.** Keys with a known prefix are found
+  whatever their length and name. The reason: on 894 MB of real code on the maintainer's machine, this removed
+  about 13,400 reports, nearly all ids and hashes in lock files and bundles; in the benchmark, false alarms fell from
+  5.8% to 1.9% while formats with rules stayed at 100%.
+- **False alarms** (measured in [BENCHMARKS.md](BENCHMARKS.md)): a random-looking string of 40 characters or more is
+  reported as "Possible secret", on purpose, so long base64 blobs are reported too (about half of 48-character base64
+  blobs in the benchmark). Integrity hashes are not: a value of exactly a
   digest's length after `sha256-`, `sha384-` or `sha512-`, and HTTP public-key pins (`pin-sha256="` plus 43 characters
   and `=`). **That is also a hiding place:** a secret of an unknown
   format, written as `sha512-` plus 86 characters and `==`, is not reported. Keys with a known prefix are still
@@ -80,9 +87,16 @@ Anyone, including an AI agent, who wants to get a value past the check can.
 
 ## The Claude Code hook
 
-- It sees what is in the prompt or the tool call. When the agent **reads a file**, the call holds the file's path, not
-  its content: you are told about a sensitive file name (such as `.env`), not about secrets inside an ordinary file.
-- It does not see tool results, the model's replies, or files attached by other means.
+- It sees what is in the prompt, the tool call and the tool result (PostToolUse): the content of a file the agent
+  read, a command's output, a web page it fetched.
+- **The tool-result line comes too late to prevent anything.** Claude Code runs PostToolUse after the result has
+  already been passed to the agent. The line tells you what the agent now holds, so you can rotate a key; it does not
+  keep it from the agent or from the model.
+- A result is not reported again for a category its own tool call already showed. To know that, the hook keeps a
+  small file in the system temporary folder (`redoubt-hook-<uid>.json`, readable only by you) with the tool call's id
+  and the categories it reported, never a value. If the file cannot be read or written, a result may repeat a
+  category; nothing else changes.
+- It does not see the model's replies, or files attached by other means.
 - It never blocks. If it fails or takes longer than 10 seconds, the action goes ahead.
 - It is only for Claude Code. Other agents are not hooked.
 - Tested on macOS. Not tested on Windows.

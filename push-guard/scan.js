@@ -41,6 +41,8 @@ const EXTRA_KEY_PATTERNS = [
   ['age secret key', /\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/g],
   ['Twitch OAuth token', /\boauth:[a-z0-9]{30}\b/g],
   ['Meta access token', /\bEAAB[A-Za-z0-9]{50,}/g],
+  // Discord bot token: base64 of the bot's id, a 6-character timestamp, a 27-38 character HMAC, dot-separated.
+  ['Discord bot token', /\b[MNO][A-Za-z\d_-]{23,25}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,38}(?![A-Za-z\d_-])/g],
 ];
 
 const CONTEXT_REQUIRED = {
@@ -180,6 +182,9 @@ const KNOWN_FAKE = /EXAMPLE|example|dummy|DUMMY|fake|FAKE|placeholder|changeme|y
 const NOISY_FILE = /(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum|composer\.lock|Gemfile\.lock|\.min\.(js|css)|\.map|\.svg|\.snap)$/i;
 const CONFIG_FILE = /(\.(env|ini|cfg|conf|properties|toml|ya?ml|json)$|(^|\/)\.env)/i;
 
+// A secret-like word shortly before a value, without an assignment: "the token is X", "Authorization: Bearer X".
+const NEAR_SECRET_WORD = /\b(?:secret|token|api[ _-]?key|apikey|access[ _-]?key|auth\w*|bearer|credentials?|private[ _-]?key|password|passwd|key)\b[^A-Za-z0-9]{0,4}(?:\w+[^A-Za-z0-9]{1,3}){0,2}$/i;
+
 // Values next to "password =" that are code, not a literal secret.
 const CODE_VALUE = /^(None|null|nil|undefined|true|false|""|''|os\.|process\.|env\.|getenv|System\.|config\.|settings\.|self\.|this\.|ENV\[|\$|\(|\[|\{|!|~|[A-Za-z_][A-Za-z0-9_]*\(|[A-Za-z_][A-Za-z0-9_.]*[,;)]?$)/;
 
@@ -237,7 +242,7 @@ const COULD_MATCH = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GO
 const COULD_MATCH_I = /pass|pwd|secret|basic|auth|aws_secret|token|credential|key/i;
 const ENTROPY_RUN = /[A-Za-z0-9+\/_-]{24,}/;
 // The prefixes EXTRA_KEY_PATTERNS can start with (aws_secret_access_key is case-insensitive).
-const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB/i;
+const EXTRA_TRIGGER = /sk[-_]|rk_|github_pat_|glpat-|hooks\.slack|npm_|hf_|SG\.|GOCSPX-|SK[0-9a-f]|AccountKey|PRIVATE KEY|aws_secret|shp(?:at|ss|ca|pa)_|key-[0-9a-f]|sbp_|ATATT|pat[A-Za-z0-9]{14}\.|pat-(?:na1|eu1)-|NRA[AK]-|c[ks]_[0-9a-f]|access_token\$|AGE-SECRET|oauth:|EAAB|\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27}/i;
 function couldMatch(line) {
   if (line.length < 10) return false;
   if (line.length < 20) return SHORT_COULD_MATCH.test(line) || SHORT_VENDOR.test(line);
@@ -396,6 +401,10 @@ export function scanLine(line, path = '') {
       // but only block when it is assigned to something named like a secret.
       const before = line.slice(Math.max(0, f.start - 40), f.start);
       const named = /(secret|token|api[_-]?key|apikey|access[_-]?key|auth|credential|private)[A-Za-z0-9_]*["']?\s*[:=]\s*["'`]?$/i.test(before);
+      // Under 40 characters a bare random string is far more often an id (database, request, CSS-in-JS hash) than a
+      // key, so it needs a secret-like name next to it. 40 and over (most provider secrets, base64 keys) still counts
+      // bare, so an unknown key format is still seen.
+      if (!named && value.length < 40 && !NEAR_SECRET_WORD.test(before)) continue;
       add(named ? 'block' : 'warn', named ? 'Secret-looking value' : 'Random-looking string (possible secret)', f.start, f.end, value);
     }
   }

@@ -1,6 +1,6 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` as on this branch (unreleased; the 0.1.2 numbers are
+Everything on this page measures **this package**, `redoubt-cli` 0.1.3 (the 0.1.2 numbers are
 in the `v0.1.2` tag), and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 
@@ -9,7 +9,7 @@ node redteam/bench.mjs                # redoubt-cli only, nothing to install
 node redteam/bench.mjs --gitleaks     # also gitleaks, if it is on your PATH
 ```
 
-Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
+Accuracy measured 2026-12-15, speed 2026-12-09; Node 22, macOS.
 
 ## How to read the accuracy numbers
 
@@ -34,11 +34,11 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 
 | | redoubt-cli | redoubt-cli without "Possible secret" | gitleaks |
 |---|---|---|---|
-| Found: secret formats redoubt-cli has rules for (34 formats) | 100.0% | 97.7% | 80.5% |
+| Found: secret formats redoubt-cli has rules for (35 formats) | 100.0% | 97.8% | 78.2% |
 | Found: email addresses | 100.0% | 100.0% | 0.0% |
-| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | 100.0% | 100.0% | 8.5% |
-| Found: a known key in base64, hex or URL encoding, or base64 of base64 | 100.0% | 100.0% | 66.0% |
-| False alarms on look-alikes (26 kinds) | 5.8% | 0.0% | 0.0% |
+| Found: a key with invisible or look-alike characters (zero-width, Cyrillic, full-width) | 100.0% | 100.0% | 10.3% |
+| Found: a known key in base64, hex or URL encoding, or base64 of base64 | 100.0% | 100.0% | 64.8% |
+| False alarms on look-alikes (27 kinds) | 1.6% | 0.0% | 0.0% |
 
 ## Found, per format (all contexts)
 
@@ -111,7 +111,7 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 | placeholder key | 0.0% | 0.0% | 0.0% |
 | CSS class sk-… | 0.0% | 0.0% | 0.0% |
 | base64 blob (48 chars) | 47.0% | 0.0% | 0.0% |
-| mixed-case id (32 chars) | 97.5% | 0.0% | 0.0% |
+| mixed-case id (32 chars) | 0.0% | 0.0% | 0.0% |
 | id in context | 0.0% | 0.0% | 0.0% |
 | secret-named id/url | 0.0% | 0.0% | 0.0% |
 | secret-named name or message | 0.0% | 0.0% | 0.0% |
@@ -121,8 +121,9 @@ Accuracy measured 2026-12-13, speed 2026-12-09; Node 22, macOS.
 
 ### What the gaps mean
 
-- **Base64 blobs and 32-character mixed-case ids.** These are reported as "Possible secret", by design (see above):
-  a random-looking string with no vendor prefix cannot be told apart from an unknown key. This is the noise you will
+- **Base64 blobs of 40 characters and more.** These are reported as "Possible secret", by design (see above): a
+  long random-looking string with no vendor prefix cannot be told apart from an unknown key. Under 40 characters
+  (32-character mixed-case ids, for example) a string needs a secret-like word next to it, since 0.1.4. This is the noise you will
   see most. Integrity hashes (`sha512-…`) are recognised and not reported.
 - **An encoded key** (base64, base64url, hex, URL encoding, base64 of base64) is decoded and checked again, since
   0.1.4, two layers at most: three layers, or another encoding, is not found. Before that, only the base64 forms of
