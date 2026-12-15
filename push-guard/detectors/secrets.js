@@ -8,8 +8,12 @@ const PASSWORD_CONTEXT_RE = /(?:password|pwd|passwd|secret)\s*[:=]\s*(\S+)/gi;
 // scheme://user:pass@host[:port]/path -- credentials embedded in the URI
 // itself, which is what makes this a secret rather than just an internal
 // hostname (a bare hostname is not a secret).
+// scheme://user:password@host. The user may be empty (redis://:password@host, password-only auth). Web and FTP URLs
+// carry credentials the same way (https://deploy:password@registry.internal/).
 const CREDENTIAL_CONNECTION_STRING_RE =
-  /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|jdbc:[a-z]+):\/\/[^:\s/@]+:[^@\s/]+@[^\s'"]+/gi;
+  /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|jdbc:[a-z]+|https?|ftps?):\/\/[^:\s/@]*:([^@\s/]+)@[^\s'"]+/gi;
+// A documented placeholder in the password part is not a credential: https://user:password@host, :<pass>@, :${PW}@.
+const PLACEHOLDER_URL_PASSWORD = /^(?:pass(?:word)?|passwd|pwd|secret|token|changeme|x+|\*+|\.+|<[^>]*>|\$\{?[^}]*\}?|\{\{.*\}\}|%[^%]*%)$/i;
 
 // Real bare sk- keys mix digits and letters; a letters-only one is still a key when it is long and random-cased
 // (about half upper case), unlike a CamelCase class name (sk-ProductCardTitleLarge).
@@ -68,6 +72,9 @@ export function detectSecrets(text, only = null) {
   }
 
   if (run('connection')) for (const m of allMatches(CREDENTIAL_CONNECTION_STRING_RE, text)) {
+    if (PLACEHOLDER_URL_PASSWORD.test(m.groups[1])) continue;
+    // Web and FTP documentation writes https://a:b@host; a database password of 1-3 characters is still reported.
+    if (/^(?:https?|ftps?):/i.test(m.match) && m.groups[1].length < 4) continue;
     out.push(finding('secrets', 'connection_string', 'high', m.start, m.end));
   }
 

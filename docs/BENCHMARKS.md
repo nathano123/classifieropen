@@ -1,6 +1,6 @@
 # Benchmarks
 
-Everything on this page measures **this package**, `redoubt-cli` as on this branch (unreleased; the 0.1.2 numbers are
+Everything on this page measures **this package**, `redoubt-cli` 0.1.3 (the 0.1.2 numbers are
 in the `v0.1.2` tag), and can be reproduced from this repository.
 The comparison runs gitleaks 8.30.1 on exactly the same samples.
 

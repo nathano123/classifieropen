@@ -25,7 +25,7 @@ test('plugin and marketplace manifests agree with package.json', () => {
 });
 
 test('the hooks cover the same events as init and run the CLI from the plugin root', () => {
-  assert.deepEqual(Object.keys(hooks).sort(), ['PreToolUse', 'UserPromptSubmit']);
+  assert.deepEqual(Object.keys(hooks).sort(), ['PostToolUse', 'PreToolUse', 'UserPromptSubmit']);
   for (const groups of Object.values(hooks)) {
     for (const h of groups.flatMap((g) => g.hooks)) {
       assert.equal(h.command, 'node "${CLAUDE_PLUGIN_ROOT}/cli/bin.js" hook');

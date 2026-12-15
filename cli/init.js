@@ -15,7 +15,7 @@ import { printable } from '../push-guard/categories.js';
 const PACKAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OURS = '.claude/redoubt/cli/bin.js';
 const COMMAND = `node "$CLAUDE_PROJECT_DIR/${OURS}" hook`;
-const EVENTS = { PreToolUse: { matcher: '*' }, UserPromptSubmit: {} };
+const EVENTS = { PreToolUse: { matcher: '*' }, PostToolUse: { matcher: '*' }, UserPromptSubmit: {} };
 const PROGRAM = ['cli', 'push-guard/scan.js', 'push-guard/categories.js', 'push-guard/detectors', 'chunked-detect/chunks.mjs'];
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -160,7 +160,7 @@ export function cmdInit(args) {
     const { changed, p } = install(dir);
     out(changed ? `Installed. Claude Code hook added to ${printable(p.settings)}` : 'Already installed. Program files refreshed, settings unchanged.');
     if (changed && fs.existsSync(p.backup)) out(`Original kept at ${printable(p.backup)}`);
-    out('It shows one line when a prompt or tool call holds sensitive data. It never blocks.');
+    out('It shows one line when a prompt, a tool call or a tool result holds sensitive data. It never blocks; the result line comes after the agent has the result.');
     out('Restart Claude Code in this project to load it. Undo: npx redoubt-cli init --remove');
     return 0;
   } catch (err) {
